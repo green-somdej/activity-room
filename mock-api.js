@@ -82,7 +82,45 @@
   // บัญชีผู้ดูแลสำหรับทดลองในโหมดสาธิตเท่านั้น
   const DEMO_ADMIN = { employeeId: '9999999', password: 'admin1234', name: 'ผู้ดูแลระบบ ทดลอง', deptId: 'D007', deptName: 'งานบริหารทั่วไป', email: '' };
 
+  /* ---------- คลังภาพ (โหมดสาธิต) ----------
+   * ภาพตัวอย่างเป็น SVG วาดขึ้นเอง · ภาพที่อัปโหลดเก็บภาพย่อใน localStorage และภาพเต็มในหน่วยความจำ (หายเมื่อรีเฟรช) */
+  const PHOTO_TAGS = ['ขยะ/รีไซเคิล', 'ขยะติดเชื้อ/อันตราย', 'พลังงาน', 'น้ำ', 'อาหาร/ขยะอาหาร', 'พื้นที่สีเขียว/ต้นไม้',
+    'อากาศ/มลพิษ', 'สารเคมี', 'การเดินทาง', 'อบรม/ให้ความรู้', 'รณรงค์', 'ชุมชน/ภาคี'];
+  const FULL = {};
+  function demoSvg(c1, c2, title, kind) {
+    const shapes = {
+      tree: '<circle cx="600" cy="300" r="150" fill="#ffffff" opacity=".22"/><rect x="585" y="380" width="30" height="170" fill="#fff" opacity=".35"/><circle cx="520" cy="330" r="90" fill="#fff" opacity=".18"/><circle cx="690" cy="320" r="100" fill="#fff" opacity=".18"/>',
+      bulb: '<circle cx="600" cy="290" r="130" fill="#fff" opacity=".25"/><rect x="550" y="420" width="100" height="70" rx="14" fill="#fff" opacity=".35"/><path d="M560 300 L600 230 L640 300 L600 370Z" fill="#fff" opacity=".4"/>',
+      bin: '<rect x="470" y="220" width="110" height="200" rx="16" fill="#fff" opacity=".32"/><rect x="600" y="220" width="110" height="200" rx="16" fill="#fff" opacity=".22"/><rect x="460" y="200" width="260" height="22" rx="8" fill="#fff" opacity=".4"/>',
+      people: '<circle cx="480" cy="270" r="50" fill="#fff" opacity=".35"/><circle cx="600" cy="250" r="56" fill="#fff" opacity=".4"/><circle cx="720" cy="270" r="50" fill="#fff" opacity=".35"/><rect x="420" y="330" width="360" height="180" rx="90" fill="#fff" opacity=".22"/>'
+    };
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g)"/>${shapes[kind] || shapes.tree}<text x="600" y="660" text-anchor="middle" font-family="sans-serif" font-size="46" font-weight="700" fill="#fff">${title}</text><text x="600" y="720" text-anchor="middle" font-family="sans-serif" font-size="26" fill="#fff" opacity=".8">ภาพตัวอย่าง (โหมดสาธิต)</text></svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  function seedPhotos() {
+    const mk = (id, activityId, c1, c2, title, kind, caption, tags, criteria, isPublic) =>
+      ({ id, activityId, thumb: demoSvg(c1, c2, title, kind), caption, tags, criteria, isPublic, width: 1200, height: 800,
+         takenDate: '', uploadedAt: nowText(), uploadedBy: '9999999 ผู้ดูแลระบบ ทดลอง', fileName: id + '.jpg' });
+    return [
+      mk('PDEMO01', 'A0902', '#0b6b55', '#34c79a', 'ปลูกต้นไม้วันสิ่งแวดล้อมโลก', 'tree', 'พนักงานและจิตอาสาร่วมปลูกต้นไม้ 120 ต้น ณ สวนสุขภาพ', ['พื้นที่สีเขียว/ต้นไม้', 'ชุมชน/ภาคี'], 'หมวด 5 พื้นที่สีเขียว', true),
+      mk('PDEMO02', 'A0902', '#065f46', '#10a37f', 'ร่วมกันดูแลต้นกล้า', 'people', 'ทีมงานซ่อมบำรุงวางระบบรดน้ำหยด', ['พื้นที่สีเขียว/ต้นไม้', 'น้ำ'], 'หมวด 5 พื้นที่สีเขียว', true),
+      mk('PDEMO03', 'A0902', '#0d9488', '#0284c7', 'สวนสุขภาพหลังปลูก', 'tree', 'พื้นที่สีเขียวเพิ่มขึ้นประมาณ 300 ตร.ม.', ['พื้นที่สีเขียว/ต้นไม้'], 'หมวด 5 พื้นที่สีเขียว', true),
+      mk('PDEMO04', 'A0902', '#14532d', '#65a30d', 'ภาพหมู่ผู้เข้าร่วม', 'people', 'ภาพหมู่ (ภายใน — ยังไม่เผยแพร่)', ['ชุมชน/ภาคี'], '', false),
+      mk('PDEMO05', 'A0901', '#92400e', '#f59e0b', 'อบรมประหยัดพลังงาน', 'bulb', 'อบรมการตั้งค่าเครื่องปรับอากาศ 25°C และปิดไฟเมื่อไม่ใช้งาน', ['พลังงาน', 'อบรม/ให้ความรู้'], 'หมวด 2 การจัดการพลังงาน', true),
+      mk('PDEMO06', 'A0901', '#7c2d12', '#ea580c', 'ฝึกปฏิบัติตรวจวัดไฟฟ้า', 'bulb', 'ผู้เข้าร่วมฝึกอ่านมิเตอร์ไฟฟ้าของหน่วยงาน', ['พลังงาน'], 'หมวด 2 การจัดการพลังงาน', true)
+    ];
+  }
+  const photoOut = (p, admin) => {
+    const o = { id: p.id, activityId: p.activityId, caption: p.caption, tags: p.tags || [], isPublic: !!p.isPublic,
+      width: p.width, height: p.height, takenDate: p.takenDate || '' };
+    if (admin) Object.assign(o, { criteria: p.criteria || '', uploadedAt: p.uploadedAt, uploadedBy: p.uploadedBy, fileName: p.fileName, driveUrl: '' });
+    return o;
+  };
+  const isAdminTok = (db, token) => { const u = userByToken(db, token); return !!(u && db.admins.includes(u.employeeId)); };
+  const cleanTags = (t) => (Array.isArray(t) ? t : []).map(s => String(s).trim()).filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 10);
+
   function upgrade(db) {
+    if (!db.photos) db.photos = seedPhotos();
     if (!db.admins) db.admins = [DEMO_ADMIN.employeeId];
     if (!db.users.find(u => u.employeeId === DEMO_ADMIN.employeeId)) db.users.push(Object.assign({}, DEMO_ADMIN));
     db.regs.forEach((r, i) => { if (!r.regId) r.regId = 'R' + String(100000 + i); });
@@ -152,7 +190,7 @@
     const b = build(db, a, '');
     const regs = db.regs.filter(r => r.activityId === a.id);
     return Object.assign(b, { checkedInCount: regs.filter(r => r.checkedInAt).length, slotsText: a.slotsRaw === false ? '' : slotsText(a.slots),
-      activityDate: a.activityDate || b.date, hasCheckinQr: !!a.checkinToken });
+      activityDate: a.activityDate || b.date, hasCheckinQr: !!a.checkinToken, photoCount: (db.photos || []).filter(p => p.activityId === a.id).length });
   }
   function registrants(db, id) {
     const a = db.acts.find(x => x.id === id) || fail('ไม่พบกิจกรรมนี้ในระบบ', 'NOT_FOUND');
@@ -473,6 +511,64 @@
         deptName: typeLabel(r.userType) + (r.org ? ' · ' + r.org : ''), date: today(), registeredAt: nowText(), regTs: Date.now(),
         checkedInAt: nowText(), participantType: r.userType, regId: 'R' + Math.random().toString(16).slice(2, 10).toUpperCase() });
       return { success: true, message: 'ลงทะเบียนหน้างานและเช็คอินสำเร็จ!', employeeName: r.name, deptName: typeLabel(r.userType), activityName: a.name, checkedInAt: nowText() };
+    },
+    /* ---------- คลังภาพ ---------- */
+    gallery: (db) => {
+      const pub = db.photos.filter(p => p.isPublic);
+      const acts = db.acts.filter(a => pub.some(p => p.activityId === a.id)).map(a => {
+        const regs = db.regs.filter(r => r.activityId === a.id);
+        const checked = regs.filter(r => r.checkedInAt).length;
+        return { id: a.id, name: a.name, type: a.type, location: a.location, description: a.description,
+          date: a.slots[0].date, lastDate: a.slots[a.slots.length - 1].date,
+          participants: a.requireCheckIn ? checked : Math.max(checked, regs.length),
+          photos: pub.filter(p => p.activityId === a.id).map(p => photoOut(p, false)) };
+      }).sort((a, b) => (a.date < b.date ? 1 : -1));
+      return { activities: acts, stats: { activities: acts.length, photos: pub.length, participants: acts.reduce((s, a) => s + a.participants, 0) } };
+    },
+    photoThumbs: (db, r) => {
+      const admin = isAdminTok(db, r.token); const out = {};
+      (r.ids || []).slice(0, 24).forEach(id => { const p = db.photos.find(x => x.id === id); if (p && (p.isPublic || admin)) out[id] = p.thumb; });
+      return out;
+    },
+    photoFull: (db, r) => {
+      const p = db.photos.find(x => x.id === r.id);
+      if (!p || (!p.isPublic && !isAdminTok(db, r.token))) fail('ไม่พบภาพนี้', 'NOT_FOUND');
+      return { id: p.id, dataUrl: FULL[p.id] || p.thumb, caption: p.caption };
+    },
+    adminPhotos: (db, r) => {
+      needAdmin(db, r.token);
+      db.acts.find(x => x.id === r.activityId) || fail('ไม่พบกิจกรรมนี้ในระบบ', 'NOT_FOUND');
+      return { photos: db.photos.filter(p => p.activityId === r.activityId).map(p => photoOut(p, true)), tags: PHOTO_TAGS,
+        criteria: Array.from(new Set(db.photos.map(p => p.criteria).filter(Boolean))).sort(), folderUrl: '' };
+    },
+    adminPhotoUpload: (db, r) => {
+      const me = needAdmin(db, r.token);
+      db.acts.find(x => x.id === r.activityId) || fail('ไม่พบกิจกรรมนี้ในระบบ', 'NOT_FOUND');
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(String(r.image || ''))) fail('รูปแบบไฟล์ภาพไม่ถูกต้อง (รองรับ JPG / PNG / WEBP)');
+      if (JSON.stringify(db).length + String(r.thumb || '').length > 4500000) fail('พื้นที่เก็บของโหมดสาธิตเต็มแล้ว — กด "ล้างข้อมูลสาธิต" ในหน้าบัญชี');
+      const p = { id: 'P' + Math.random().toString(16).slice(2, 12).toUpperCase(), activityId: r.activityId, thumb: r.thumb || r.image,
+        caption: String(r.caption || '').trim().slice(0, 300), tags: cleanTags(r.tags), criteria: String(r.criteria || '').trim().slice(0, 120),
+        isPublic: r.isPublic === true, width: Number(r.width) || 0, height: Number(r.height) || 0, takenDate: r.takenDate || '',
+        uploadedAt: nowText(), uploadedBy: me.employeeId + ' ' + me.name, fileName: String(r.fileName || '') };
+      FULL[p.id] = r.image;
+      db.photos.push(p);
+      return photoOut(p, true);
+    },
+    adminPhotoUpdate: (db, r) => {
+      needAdmin(db, r.token);
+      const p = db.photos.find(x => x.id === r.photoId) || fail('ไม่พบภาพนี้ (อาจถูกลบไปแล้ว)', 'NOT_FOUND');
+      if (r.caption != null) p.caption = String(r.caption).trim().slice(0, 300);
+      if (r.tags != null) p.tags = cleanTags(r.tags);
+      if (r.criteria != null) p.criteria = String(r.criteria).trim().slice(0, 120);
+      if (r.isPublic != null) p.isPublic = r.isPublic === true;
+      return photoOut(p, true);
+    },
+    adminPhotoDelete: (db, r) => {
+      needAdmin(db, r.token);
+      const i = db.photos.findIndex(x => x.id === r.photoId);
+      if (i < 0) fail('ไม่พบภาพนี้ (อาจถูกลบไปแล้ว)', 'NOT_FOUND');
+      db.photos.splice(i, 1); delete FULL[r.photoId];
+      return { deleted: true, id: r.photoId };
     },
     adminAdmins: (db, r) => adminList(db, needAdmin(db, r.token)),
     adminSetVisibility: (db, r) => {

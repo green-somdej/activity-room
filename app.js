@@ -1,8 +1,8 @@
-/* Green Somdej — ระบบลงทะเบียนกิจกรรมสิ่งแวดล้อม (PWA) */
+﻿/* Green Somdej — ระบบลงทะเบียนกิจกรรมสิ่งแวดล้อม (PWA) */
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.5.3'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.7.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -216,6 +216,8 @@
   function clearSession() {
     state.token = null; state.user = null; state.history = null; state.acts = null; state.adminActs = null;
     adm.data = null; adm.reg = null;
+    // ภาพภายใน (ไม่เผยแพร่) ที่ผู้ดูแลเคยเปิด ไม่ค้างในหน่วยความจำหลังออกจากระบบ
+    Object.assign(ph, { act: null, list: [], thumbs: {}, full: {}, lb: null });
     LS.del('gs_token'); LS.del('gs_user');
   }
 
@@ -269,6 +271,7 @@
   const NAV_BASE = [
     { id: 'home', label: 'หน้าแรก', icon: 'home' },
     { id: 'activities', label: 'กิจกรรม', icon: 'calendar' },
+    { id: 'gallery', label: 'ผลงาน', icon: 'image' },
     { id: 'history', label: 'ประวัติของฉัน', short: 'ประวัติ', icon: 'history' },
     { id: 'profile', label: 'บัญชี', icon: 'user' }
   ];
@@ -277,7 +280,7 @@
     renderPendingBar();
     const active = state.route === 'act' ? 'activities' : state.route;
     const NAV = state.user && state.user.isAdmin
-      ? NAV_BASE.slice(0, 3).concat([{ id: 'admin', label: 'ผู้ดูแล', icon: 'shield' }], NAV_BASE.slice(3)) : NAV_BASE;
+      ? NAV_BASE.slice(0, 4).concat([{ id: 'admin', label: 'ผู้ดูแล', icon: 'shield' }], NAV_BASE.slice(4)) : NAV_BASE;
     const links = NAV.map((n) => `<a href="#/${n.id}" class="${active === n.id ? 'active' : ''}">${ic(n.icon)}<span>${n.label}</span></a>`).join('');
     document.getElementById('topnav').innerHTML = links;
     document.getElementById('tabbar').innerHTML = NAV.map((n) =>
@@ -458,8 +461,10 @@
           <a class="link-more" href="#/activities">ทั้งหมด ${ic('chevR', 'ic-sm')}</a></div>
         <div id="home-acts">${skeletonGrid(3)}</div>
       </section>
+      <section class="section" id="home-gallery"></section>
       <section class="section">${installCardHtml()}</section>
       <div class="footer">Green Somdej · ระบบลงทะเบียนกิจกรรมสิ่งแวดล้อม</div>`;
+    homeGalleryStrip();
 
     if (u) {
       loadHistory().then((h) => {
@@ -1329,10 +1334,12 @@
           ${audienceHtml(a, 'admin')}
           <span>${ic('users', 'ic-sm')} ${seatsText(a)}</span>
           ${a.requireCheckIn || a.checkedInCount ? `<span>${ic('check', 'ic-sm')} เช็คอิน ${a.checkedInCount || 0}/${a.registeredCount}</span>` : ''}
+          ${a.photoCount ? `<span class="ph-count">${ic('image', 'ic-sm')} ${a.photoCount} ภาพ</span>` : ''}
         </div>
       </div>
       <div class="adm-actions">
         <button class="btn btn-primary btn-sm" data-action="admOpen" data-id="${id}">${ic('users', 'ic-sm')} รายชื่อ</button>
+        <button class="btn btn-ghost btn-sm" data-action="admPhotos" data-id="${id}">${ic('image', 'ic-sm')} ภาพ</button>
         <button class="btn btn-ghost btn-sm" data-action="admEdit" data-id="${id}">${ic('edit', 'ic-sm')} แก้ไข</button>
         <button class="btn btn-ghost btn-sm" data-action="admVisOne" data-id="${id}">${ic('eye', 'ic-sm')} การมองเห็น</button>
         <button class="btn btn-ghost btn-sm" data-action="qr" data-id="${id}">${ic('qr', 'ic-sm')} QR</button>
@@ -1344,7 +1351,7 @@
   /* ---------- รายชื่อผู้ลงทะเบียน ---------- */
   async function renderAdminAct(id) {
     view.innerHTML = '<div class="skeleton" style="height:160px"></div><div class="skeleton" style="height:380px;margin-top:20px"></div>';
-    const r = await api('adminRegistrants', { activityId: id });
+    const [r] = await Promise.all([api('adminRegistrants', { activityId: id }), loadPhotos(id)]);
     if (state.route !== 'admin') return;
     if (!adm.reg || adm.reg.activity.id !== id) { adm.regFilter = 'all'; adm.regSlot = 'all'; adm.regQ = ''; adm.regType = 'all'; }
     adm.reg = r;
@@ -1393,6 +1400,7 @@
         return `<div class="adm-slot"><b>${fmtDShort(s.date)}</b><span>${timeLabel(s)}</span><small>${n}${s.cap ? '/' + s.cap : ''} คน</small>
           ${s.cap ? `<span class="bar"><i style="width:${Math.min(100, Math.round(n / s.cap * 100))}%"></i></span>` : ''}</div>`;
       }).join('')}</div>` : ''}
+      ${photoSectionHtml()}
       <section class="card card-pad" style="margin-top:20px">
         <div class="section-head" style="align-items:center;flex-wrap:wrap;margin-bottom:6px">
           <div><h2 class="card-title" style="margin:0">${ic('users')} รายชื่อผู้ลงทะเบียน</h2></div>
@@ -1413,6 +1421,12 @@
         <div id="reg-list" class="reg-list"></div>
       </section>`;
     drawRegList();
+    drawPhotoSection();
+    if (adm.scrollPhotos) {
+      adm.scrollPhotos = false;
+      const sec = document.getElementById('ph-sec');
+      if (sec) setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    }
     document.getElementById('reg-search').addEventListener('input', (e) => { adm.regQ = e.target.value; drawRegList(); });
     const sel = document.getElementById('reg-slot');
     if (sel) sel.addEventListener('change', (e) => { adm.regSlot = e.target.value; drawRegList(); });
@@ -1499,6 +1513,417 @@
     const csv = '﻿' + [head.map(cell).join(',')].concat(rows).join('\r\n');
     saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `รายชื่อ_${safeFile(a.name)}.csv`);
     toast('ดาวน์โหลดรายชื่อแล้ว (เปิดด้วย Excel ได้)', 'ok');
+  }
+
+  /* ============================ คลังภาพกิจกรรม ============================
+   * ผู้ดูแลอัปโหลดภาพในหน้ารายชื่อของกิจกรรม (ย่อขนาดในเครื่องก่อนส่ง) → เก็บใน Google Drive (Photos.gs)
+   * ภาพที่ติ๊ก "เผยแพร่ได้" แสดงในหน้า #/gallery (ผลงานของเรา) ให้คนทั่วไปเห็นโดยไม่ต้องเข้าสู่ระบบ */
+  const PHOTO_MAX = 2048;       // ด้านยาวของภาพที่เก็บ (px) — พอสำหรับพิมพ์ A4/วารสาร
+  const THUMB_MAX = 480;        // ภาพย่อสำหรับตาราง/แกลเลอรี
+  const PHOTO_BATCH_MAX = 30;   // เลือกได้สูงสุดต่อครั้ง
+  const ph = {
+    act: null, list: [], error: '', folderUrl: '', criteria: [],
+    tags: ['ขยะ/รีไซเคิล', 'ขยะติดเชื้อ/อันตราย', 'พลังงาน', 'น้ำ', 'อาหาร/ขยะอาหาร', 'พื้นที่สีเขียว/ต้นไม้',
+      'อากาศ/มลพิษ', 'สารเคมี', 'การเดินทาง', 'อบรม/ให้ความรู้', 'รณรงค์', 'ชุมชน/ภาคี'],
+    thumbs: {}, full: {}, lb: null, gallery: null, galleryAt: 0, gType: 'all', gMonth: 'all', busy: false
+  };
+
+  /* ---------- ภาพย่อ: <img data-ph="ID"> เติมให้อัตโนมัติ (ขอเป็นชุด) ---------- */
+  const thumbWant = new Set();
+  const thumbPending = new Set();
+  let thumbTimer = null;
+  function fillThumbs() {
+    document.querySelectorAll('img[data-ph]').forEach((img) => {
+      const id = img.dataset.ph;
+      const t = ph.thumbs[id];
+      if (t) { if (img.getAttribute('src') !== t) img.src = t; img.classList.add('ready'); }
+      else if (t === null) img.classList.add('broken');           // โหลดไม่ได้ (ไฟล์หาย/ไม่มีสิทธิ์)
+      else if (!thumbPending.has(id)) thumbWant.add(id);
+    });
+    if (thumbWant.size && !thumbTimer) thumbTimer = setTimeout(fetchThumbs, 20);
+  }
+  async function fetchThumbs() {
+    thumbTimer = null;
+    const ids = Array.from(thumbWant); thumbWant.clear();
+    ids.forEach((id) => thumbPending.add(id));
+    const batches = [];
+    for (let i = 0; i < ids.length; i += 24) batches.push(ids.slice(i, i + 24));
+    await Promise.all(batches.map(async (b) => {
+      let got = {};
+      try { got = await api('photoThumbs', { ids: b }); } catch (e) { /* แสดงเป็นภาพเสีย */ }
+      b.forEach((id) => { ph.thumbs[id] = got[id] || null; thumbPending.delete(id); });
+    }));
+    fillThumbs();
+  }
+  async function loadFull(id) {
+    if (ph.full[id]) return ph.full[id];
+    const r = await api('photoFull', { id });
+    ph.full[id] = r.dataUrl;
+    return r.dataUrl;
+  }
+
+  /* ---------- ย่อภาพในเครื่องก่อนอัปโหลด (เร็ว ประหยัดเน็ตและพื้นที่ Drive) ---------- */
+  async function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* ใช้วิธีสำรอง */ }
+    }
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file); const im = new Image();
+      im.onload = () => { URL.revokeObjectURL(url); res(im); };
+      im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('เปิดไฟล์ภาพไม่ได้ (รองรับ JPG / PNG / WEBP)')); };
+      im.src = url;
+    });
+  }
+  function scaleImage(src, w, h, max, q) {
+    const s = Math.min(1, max / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+    return { dataUrl: c.toDataURL('image/jpeg', q), w: c.width, h: c.height };
+  }
+  /** วันที่ถ่ายจาก EXIF (DateTimeOriginal) — อ่านเฉพาะส่วนหัวไฟล์ ไม่พบ = '' */
+  async function exifDate(file) {
+    try {
+      const txt = new TextDecoder('latin1').decode(await file.slice(0, 131072).arrayBuffer());
+      const m = /(20\d{2}):(\d{2}):(\d{2}) \d{2}:\d{2}:\d{2}/.exec(txt);
+      return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+    } catch (e) { return ''; }
+  }
+  async function prepPhoto(file) {
+    const bm = await loadBitmap(file);
+    const w = bm.width || bm.naturalWidth, h = bm.height || bm.naturalHeight;
+    const full = scaleImage(bm, w, h, PHOTO_MAX, 0.85);
+    const thumb = scaleImage(bm, w, h, THUMB_MAX, 0.72);
+    if (bm.close) bm.close();
+    return { image: full.dataUrl, thumb: thumb.dataUrl, width: full.w, height: full.h, takenDate: await exifDate(file) };
+  }
+
+  /* ---------- ส่วนคลังภาพ ในหน้ารายชื่อผู้ลงทะเบียน (ผู้ดูแล) ---------- */
+  async function loadPhotos(actId) {
+    try {
+      const r = await api('adminPhotos', { activityId: actId });
+      Object.assign(ph, { act: actId, list: r.photos || [], error: '', folderUrl: r.folderUrl || '', criteria: r.criteria || [] });
+      if (r.tags && r.tags.length) ph.tags = r.tags;
+    } catch (e) {
+      Object.assign(ph, { act: actId, list: [], error: e.message });
+    }
+  }
+
+  const photoSectionHtml = () => `
+    <section class="card card-pad ph-sec" id="ph-sec" style="margin-top:20px">
+      <div class="section-head" style="align-items:center;flex-wrap:wrap;margin-bottom:12px">
+        <div><h2 class="card-title" style="margin:0">${ic('image')} คลังภาพกิจกรรม <span class="muted" id="ph-count" style="font-weight:500"></span></h2>
+          <p class="muted" style="margin:2px 0 0;font-size:13px">ใช้ทำวารสาร โปสเตอร์ และหลักฐานตรวจประเมิน · ภาพที่ติ๊ก <b>เผยแพร่ได้</b> จะแสดงในหน้า "ผลงาน" ให้คนทั่วไปเห็น</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="ph-tools"></div>
+      </div>
+      <div id="ph-grid"></div>
+    </section>`;
+
+  function drawPhotoSection() {
+    const sec = document.getElementById('ph-sec');
+    if (!sec) return;
+    const pub = ph.list.filter((p) => p.isPublic).length;
+    document.getElementById('ph-count').textContent = ph.list.length ? `· ${ph.list.length} ภาพ (เผยแพร่ได้ ${pub})` : '';
+    document.getElementById('ph-tools').innerHTML = `
+      ${ph.folderUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(ph.folderUrl)}" target="_blank" rel="noopener">${ic('file', 'ic-sm')} เปิดโฟลเดอร์ใน Drive</a>` : ''}
+      ${ph.list.length ? `<button class="btn btn-ghost btn-sm" data-action="phGallery">${ic('eye', 'ic-sm')} ดูแบบสไลด์</button>` : ''}
+      <label class="btn btn-primary btn-sm ph-add">${ic('plus', 'ic-sm')} เพิ่มภาพ<input type="file" accept="image/*" multiple id="ph-input" hidden></label>`;
+    const grid = document.getElementById('ph-grid');
+    if (ph.error) {
+      grid.innerHTML = `<div class="tip warn" style="margin:0">${ic('alert')}<div><b>โหลดคลังภาพไม่สำเร็จ</b> — ${esc(ph.error)}<br>
+        <span style="font-size:12.5px">ถ้าเพิ่งอัปเดตระบบ: ตรวจว่าได้เพิ่มไฟล์ <code>Photos.gs</code> ใน Apps Script และ Deploy เวอร์ชันใหม่แล้ว</span></div></div>`;
+    } else if (!ph.list.length) {
+      grid.innerHTML = `<label class="ph-drop" for="ph-input">${ic('image')}<b>ลากภาพมาวางที่นี่ หรือแตะเพื่อเลือกภาพ / ถ่ายภาพ</b>
+        <span>แนะนำ 4–8 ภาพต่อกิจกรรม: ภาพกว้างเห็นบรรยากาศ · ภาพคนกำลังลงมือทำ · ภาพผลลัพธ์ (เช่น ปริมาณขยะที่คัดแยก) · ป้าย/สถานที่</span></label>`;
+    } else {
+      grid.innerHTML = `<div class="ph-grid">${ph.list.map((p) => `
+        <button class="ph-item" data-action="phEdit" data-id="${esc(p.id)}" title="${esc(p.caption || 'แก้ไขรายละเอียดภาพ')}">
+          <img data-ph="${esc(p.id)}" alt="${esc(p.caption)}">
+          <span class="ph-badge ${p.isPublic ? 'pub' : ''}">${ic(p.isPublic ? 'eye' : 'lock', 'ic-sm')} ${p.isPublic ? 'เผยแพร่ได้' : 'ภายใน'}</span>
+          ${p.caption ? `<span class="ph-cap">${esc(p.caption)}</span>` : ''}
+        </button>`).join('')}
+        <label class="ph-item ph-more" for="ph-input">${ic('plus')}<span>เพิ่มภาพ</span></label></div>`;
+    }
+    document.getElementById('ph-input').addEventListener('change', (e) => { if (e.target.files.length) openPhotoUpload(e.target.files); e.target.value = ''; });
+    if (!sec.dataset.dnd) {
+      sec.dataset.dnd = '1';
+      sec.addEventListener('dragover', (e) => { e.preventDefault(); sec.classList.add('drag'); });
+      sec.addEventListener('dragleave', (e) => { if (!sec.contains(e.relatedTarget)) sec.classList.remove('drag'); });
+      sec.addEventListener('drop', (e) => { e.preventDefault(); sec.classList.remove('drag'); if (e.dataTransfer.files.length) openPhotoUpload(e.dataTransfer.files); });
+    }
+    fillThumbs();
+  }
+
+  const tagPickHtml = (sel) => `<div class="tag-picks">${ph.tags.map((t) =>
+    `<label class="tag-pick"><input type="checkbox" name="tag" value="${esc(t)}" ${sel.includes(t) ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>`;
+  const criteriaFieldHtml = (v) => `
+    <div class="field"><label>หมวดเกณฑ์ประเมิน <small class="muted">(ไม่บังคับ — ใช้จัดแฟ้มหลักฐานตรวจประเมิน)</small></label>
+      <input class="input" name="criteria" list="ph-criteria" value="${esc(v || '')}" maxlength="120" placeholder="เช่น หมวด 3 การจัดการขยะ">
+      <datalist id="ph-criteria">${ph.criteria.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <span class="hint">พิมพ์ให้ตรงกันทุกครั้ง (เลือกจากรายการที่เคยใช้ได้) เพื่อให้รวบรวมหลักฐานตามหมวดได้ถูกต้อง</span></div>`;
+  const publicCheckHtml = (on) => `
+    <label class="check-line ph-public"><input type="checkbox" name="isPublic" ${on ? 'checked' : ''}>
+      <span><b>เผยแพร่ได้</b> — แสดงในหน้า "ผลงาน" ให้คนทั่วไปเห็น และใช้ทำวารสาร/โปสเตอร์ได้<br>
+      <small class="muted">ติ๊กเฉพาะภาพที่ <b>ไม่เห็นหน้าผู้ป่วย</b> หรือข้อมูลผู้ป่วย (ป้ายชื่อ แฟ้ม จอคอมพิวเตอร์) และผู้ที่อยู่ในภาพรับทราบการถ่ายภาพแล้ว · ไม่ติ๊ก = ใช้ภายใน/ตรวจประเมินเท่านั้น</small></span></label>`;
+
+  function openPhotoUpload(fileList) {
+    if (ph.busy) { toast('กำลังอัปโหลดชุดก่อนหน้า กรุณารอสักครู่'); return; }
+    const a = adm.reg && adm.reg.activity;
+    if (!a) return;
+    const all = Array.from(fileList).filter((f) => /^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name));
+    if (!all.length) { toast('กรุณาเลือกไฟล์ภาพ (JPG / PNG / WEBP)', 'err'); return; }
+    const files = all.slice(0, PHOTO_BATCH_MAX);
+    const urls = files.map((f) => URL.createObjectURL(f));
+    openModal(`
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div><h3 style="display:flex;gap:8px;align-items:center">${ic('image')} อัปโหลด ${files.length} ภาพ</h3><p class="muted" style="margin:2px 0 0;font-size:13.5px">${esc(a.name)}</p></div>
+        <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
+      </div>
+      ${all.length > files.length ? `<div class="tip warn">${ic('info')}<div>เลือกได้สูงสุด ${PHOTO_BATCH_MAX} ภาพต่อครั้ง — จะอัปโหลด ${files.length} ภาพแรก</div></div>` : ''}
+      <div class="ph-prev">${files.map((f, i) => `<div class="ph-prev-item" id="phq-${i}"><img src="${urls[i]}" alt=""><span class="ph-st"></span></div>`).join('')}</div>
+      <form id="ph-form" style="margin-top:14px" novalidate>
+        <div class="form-error" id="ph-err"></div>
+        <div class="field"><label>คำบรรยายภาพ <small class="muted">(ใช้กับทุกภาพในชุดนี้ · แก้รายภาพได้ภายหลัง)</small></label>
+          <input class="input" name="caption" maxlength="300" placeholder="เช่น พนักงานร่วมคัดแยกขยะรีไซเคิลบริเวณโรงอาหาร"></div>
+        <div class="field"><label>หมวดสิ่งแวดล้อม</label>${tagPickHtml(a.type === 'อบรม' ? ['อบรม/ให้ความรู้'] : a.type === 'กิจกรรมรณรงค์' ? ['รณรงค์'] : [])}</div>
+        ${criteriaFieldHtml('')}
+        ${publicCheckHtml(false)}
+        <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="closeModal">ยกเลิก</button>
+          <button class="btn btn-primary">${ic('arrowDown')} อัปโหลด ${files.length} ภาพ</button></div>
+      </form>`, 'wide');
+    bindForm('ph-form', 'ph-err', async (f) => {
+      const meta = {
+        caption: f.caption.value.trim(), criteria: f.criteria.value.trim(), isPublic: f.isPublic.checked,
+        tags: Array.from(f.querySelectorAll('input[name="tag"]:checked')).map((x) => x.value)
+      };
+      ph.busy = true;
+      let ok = 0; const errs = [];
+      const mark = (i, cls, text) => {
+        const el = document.getElementById('phq-' + i);
+        if (el) { el.className = 'ph-prev-item ' + cls; el.querySelector('.ph-st').innerHTML = text; }
+      };
+      let next = 0;
+      const worker = async () => {
+        while (next < files.length) {
+          const i = next++;
+          mark(i, 'busy', '<span class="spinner" style="width:18px;height:18px"></span>');
+          try {
+            const img = await prepPhoto(files[i]);
+            const p = await api('adminPhotoUpload', Object.assign({ activityId: a.id, fileName: files[i].name }, meta, img));
+            ph.thumbs[p.id] = img.thumb;
+            if (ph.act === a.id) ph.list.push(p);
+            ok++; mark(i, 'done', ic('check'));
+          } catch (e) {
+            errs.push(`${files[i].name}: ${e.message}`); mark(i, 'fail', ic('alert'));
+          }
+        }
+      };
+      try { await Promise.all([worker(), worker()]); } finally { ph.busy = false; }
+      urls.forEach((u) => URL.revokeObjectURL(u));
+      ph.gallery = null; adm.data = null;
+      drawPhotoSection();
+      if (errs.length) throw new Error(`อัปโหลดสำเร็จ ${ok} ภาพ · ไม่สำเร็จ ${errs.length} ภาพ — ${errs.slice(0, 3).join(' · ')}`);
+      closeModal();
+      toast(`อัปโหลด ${ok} ภาพแล้ว${meta.isPublic ? ' (เผยแพร่ได้)' : ''}`, 'ok');
+    });
+  }
+
+  function openPhotoEdit(id) {
+    const p = ph.list.find((x) => x.id === id);
+    if (!p) return;
+    const i = ph.list.indexOf(p);
+    openModal(`
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div><h3>รายละเอียดภาพ</h3><p class="muted" style="margin:2px 0 0;font-size:13px">ภาพที่ ${i + 1} จาก ${ph.list.length}${p.takenDate ? ' · ถ่ายเมื่อ ' + fmtD(p.takenDate) : ''}</p></div>
+        <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
+      </div>
+      <div class="ph-view"><img id="ph-big" src="${ph.thumbs[id] || ''}" alt="${esc(p.caption)}"></div>
+      <form id="phe-form" novalidate>
+        <div class="form-error" id="phe-err"></div>
+        <div class="field"><label>คำบรรยายภาพ</label><textarea class="input" name="caption" rows="2" maxlength="300">${esc(p.caption)}</textarea></div>
+        <div class="field"><label>หมวดสิ่งแวดล้อม</label>${tagPickHtml(p.tags || [])}</div>
+        ${criteriaFieldHtml(p.criteria)}
+        ${publicCheckHtml(p.isPublic)}
+        <p class="muted" style="font-size:12.5px;margin:8px 0 0">อัปโหลดโดย ${esc(p.uploadedBy || '-')} · ${esc(p.uploadedAt || '')}
+          ${p.driveUrl ? ` · <a href="${esc(p.driveUrl)}" target="_blank" rel="noopener">เปิดใน Google Drive</a>` : ''}</p>
+        <div class="modal-actions" style="justify-content:space-between">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost btn-danger-ghost" data-action="phDelete" data-id="${esc(id)}">${ic('trash', 'ic-sm')} ลบภาพ</button>
+            <button type="button" class="btn btn-ghost" data-action="phDownload" data-id="${esc(id)}">${ic('download', 'ic-sm')} ดาวน์โหลด</button>
+          </div>
+          <button class="btn btn-primary">${ic('check')} บันทึก</button>
+        </div>
+      </form>`, 'wide');
+    loadFull(id).then((url) => { const el = document.getElementById('ph-big'); if (el) el.src = url; }).catch(() => {});
+    bindForm('phe-form', 'phe-err', async (f) => {
+      const saved = await api('adminPhotoUpdate', {
+        photoId: id, caption: f.caption.value.trim(), criteria: f.criteria.value.trim(), isPublic: f.isPublic.checked,
+        tags: Array.from(f.querySelectorAll('input[name="tag"]:checked')).map((x) => x.value)
+      });
+      const k = ph.list.findIndex((x) => x.id === id);
+      if (k >= 0) ph.list[k] = saved;
+      if (saved.criteria && !ph.criteria.includes(saved.criteria)) ph.criteria.push(saved.criteria);
+      ph.gallery = null;
+      closeModal(); drawPhotoSection(); toast('บันทึกแล้ว', 'ok');
+    });
+  }
+
+  async function deletePhoto(id) {
+    const p = ph.list.find((x) => x.id === id);
+    if (!p) return;
+    const ok = await confirmModal('ลบภาพนี้?', `${p.caption ? esc(p.caption) + '<br>' : ''}<span class="muted">ไฟล์จะถูกย้ายไปถังขยะของ Google Drive (กู้คืนได้ภายใน 30 วัน) และไม่แสดงในแอปอีก</span>`, 'ลบภาพ', true);
+    if (!ok) return;
+    try {
+      await api('adminPhotoDelete', { photoId: id });
+      ph.list = ph.list.filter((x) => x.id !== id);
+      ph.gallery = null; adm.data = null;
+      drawPhotoSection(); toast('ลบภาพแล้ว', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+  }
+
+  async function downloadPhoto(id, name) {
+    try {
+      const url = await loadFull(id);
+      const blob = await (await fetch(url)).blob();
+      saveBlob(blob, `${safeFile(name || 'ภาพกิจกรรม')}_${id}.${/png/.test(blob.type) ? 'png' : /svg/.test(blob.type) ? 'svg' : 'jpg'}`);
+    } catch (e) { toast(e.message, 'err'); }
+  }
+
+  /* ---------- ดูภาพขนาดใหญ่ (ใช้ทั้งหน้าผู้ดูแลและหน้าผลงาน) ---------- */
+  function openLightbox(list, idx) {
+    if (!list.length) return;
+    ph.lb = { list, idx: Math.max(0, Math.min(idx, list.length - 1)) };
+    drawLightbox();
+  }
+  function drawLightbox() {
+    const { list, idx } = ph.lb; const p = list[idx];
+    const open = document.querySelector('.modal.lb-modal');   // เลื่อนภาพ: เปลี่ยนเนื้อหาเดิม ไม่เปิดหน้าต่างใหม่ (ไม่กระพริบ)
+    (open ? (html) => { open.innerHTML = html; } : (html) => openModal(html, 'lb-modal'))(`<div class="lb">
+      <button class="lb-close" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
+      <div class="lb-stage">
+        <img id="lb-img" src="${ph.thumbs[p.id] || ''}" alt="${esc(p.caption || '')}">
+        ${list.length > 1 ? `<button class="lb-nav prev" data-action="lbNav" data-v="-1" aria-label="ภาพก่อนหน้า">${ic('chevL')}</button>
+          <button class="lb-nav next" data-action="lbNav" data-v="1" aria-label="ภาพถัดไป">${ic('chevR')}</button>` : ''}
+      </div>
+      <div class="lb-cap">
+        <div>${p.caption ? `<b>${esc(p.caption)}</b>` : ''}<span>${p.actName ? esc(p.actName) + ' · ' : ''}${p.actDate ? fmtD(p.actDate) + ' · ' : ''}${idx + 1} / ${list.length}</span></div>
+        ${(p.tags || []).length ? `<div class="lb-tags">${p.tags.map((t) => `<span class="pill pill-glass">${esc(t)}</span>`).join('')}</div>` : ''}
+      </div></div>`);
+    loadFull(p.id).then((url) => {
+      const el = document.getElementById('lb-img');
+      if (el && ph.lb && ph.lb.list[ph.lb.idx].id === p.id) el.src = url;
+    }).catch(() => {});
+  }
+  function lbStep(d) {
+    if (!ph.lb || !document.querySelector('.lb')) return;
+    ph.lb.idx = (ph.lb.idx + d + ph.lb.list.length) % ph.lb.list.length;
+    drawLightbox();
+  }
+
+  /* ---------- #/gallery — ผลงานของเรา (สาธารณะ) ---------- */
+  async function loadGallery(force) {
+    if (ph.gallery && !force && Date.now() - ph.galleryAt < 120000) return ph.gallery;
+    ph.gallery = await api('gallery', { token: '' });
+    ph.galleryAt = Date.now();
+    return ph.gallery;
+  }
+  const monthKey = (d) => (d || '').slice(0, 7);
+  const monthLabel = (k) => { const [y, m] = k.split('-').map(Number); return `${MON_FULL[m - 1]} ${y + 543}`; };
+
+  async function renderGallery() {
+    view.innerHTML = `<div class="skeleton" style="height:220px"></div>
+      <div class="gal-list" style="margin-top:20px">${Array.from({ length: 2 }).map(() => '<div class="skeleton" style="height:320px"></div>').join('')}</div>`;
+    const g = await loadGallery();
+    if (state.route !== 'gallery') return;
+    const acts = g.activities || [];
+    const months = Array.from(new Set(acts.map((a) => monthKey(a.date)).filter(Boolean)));
+    const types = Array.from(new Set(acts.map((a) => a.type || 'อื่นๆ')));
+    if (ph.gMonth !== 'all' && !months.includes(ph.gMonth)) ph.gMonth = 'all';
+    view.innerHTML = `
+      <section class="hero gal-hero">
+        <svg class="hero-leaf" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1">${ICONS.leaf}</svg>
+        <span class="eyebrow">${ic('leaf', 'ic-sm')} Green Somdej Hospital</span>
+        <h1>ผลงานกิจกรรมสิ่งแวดล้อม</h1>
+        <p>ภาพบรรยากาศและผลลัพธ์จากกิจกรรมที่ทุกคนร่วมกันสร้าง เพื่อโรงพยาบาลสีเขียว</p>
+        <div class="hero-stats">
+          <div class="hero-stat"><b>${g.stats.activities}</b><span>กิจกรรม</span></div>
+          <div class="hero-stat"><b>${g.stats.participants.toLocaleString('th-TH')}</b><span>ผู้เข้าร่วม (คน-ครั้ง)</span></div>
+          <div class="hero-stat"><b>${g.stats.photos}</b><span>ภาพ</span></div>
+        </div>
+      </section>
+      ${acts.length ? `<div class="adm-toolbar" style="margin-top:18px">
+        <div class="seg" id="gal-seg">${[['all', 'ทั้งหมด']].concat(types.map((t) => [t, t])).map(([k, l]) =>
+          `<button class="${ph.gType === k ? 'on' : ''}" data-action="galType" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+        ${months.length > 1 ? `<select class="input adm-select" id="gal-month"><option value="all">ทุกเดือน</option>${months.map((m) =>
+          `<option value="${m}" ${ph.gMonth === m ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}</select>` : ''}
+      </div>` : ''}
+      <div id="gal-list" class="gal-list"></div>
+      <div class="footer">Green Somdej · ภาพทั้งหมดเผยแพร่โดยผู้ดูแลระบบ เพื่อประชาสัมพันธ์กิจกรรมของโรงพยาบาล</div>`;
+    const sel = document.getElementById('gal-month');
+    if (sel) sel.addEventListener('change', (e) => { ph.gMonth = e.target.value; drawGalleryList(); });
+    drawGalleryList();
+  }
+
+  function drawGalleryList() {
+    const el = document.getElementById('gal-list');
+    if (!el || !ph.gallery) return;
+    const acts = (ph.gallery.activities || []).filter((a) =>
+      (ph.gType === 'all' || (a.type || 'อื่นๆ') === ph.gType) && (ph.gMonth === 'all' || monthKey(a.date) === ph.gMonth));
+    if (!acts.length) {
+      el.innerHTML = emptyHtml('image', ph.gallery.activities.length ? 'ไม่พบผลงานในตัวกรองนี้' : 'ยังไม่มีภาพผลงานที่เผยแพร่',
+        ph.gallery.activities.length ? 'ลองเปลี่ยนประเภทหรือเดือน' : 'ภาพกิจกรรมจะแสดงที่นี่เมื่อผู้ดูแลอัปโหลดและติ๊ก "เผยแพร่ได้"',
+        state.user && state.user.isAdmin ? `<a class="btn btn-primary" href="#/admin">${ic('image')} ไปเพิ่มภาพในหน้าผู้ดูแล</a>` : '');
+      return;
+    }
+    let last = '';
+    el.innerHTML = acts.map((a) => {
+      const m = monthKey(a.date);
+      const head = m && m !== last ? `<h2 class="gal-month">${monthLabel(m)}</h2>` : '';
+      last = m;
+      const t = typeInfo(a.type); const d = parseD(a.date);
+      const shown = a.photos.slice(0, 5); const more = a.photos.length - shown.length;
+      return `${head}<article class="gal-act">
+        <div class="gal-head">
+          <div class="tl-date ${t.cls}"><b>${d ? d.getDate() : '-'}</b><span>${d ? MON[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(2) : ''}</span></div>
+          <div><h3>${esc(a.name)}</h3>
+            <div class="meta">${ic(t.icon, 'ic-sm')}<span>${esc(a.type || 'กิจกรรม')}</span>
+              ${a.location ? ` · ${ic('pin', 'ic-sm')}<span>${esc(a.location)}</span>` : ''}
+              ${a.participants ? ` · ${ic('users', 'ic-sm')}<span>ผู้เข้าร่วม ${a.participants} คน</span>` : ''}</div></div>
+        </div>
+        <div class="gal-mosaic n${shown.length}">${shown.map((p, i) => `
+          <button class="gal-ph" data-action="galView" data-act="${esc(a.id)}" data-i="${i}" aria-label="ดูภาพ ${i + 1}">
+            <img data-ph="${esc(p.id)}" alt="${esc(p.caption || a.name)}">
+            ${i === shown.length - 1 && more > 0 ? `<span class="gal-more">+${more}</span>` : ''}
+          </button>`).join('')}</div>
+        ${a.photos[0] && a.photos[0].caption ? `<p class="gal-cap">${esc(a.photos[0].caption)}</p>` : ''}
+      </article>`;
+    }).join('');
+    fillThumbs();
+  }
+
+  function galleryPhotos(actId) {
+    const a = (ph.gallery && ph.gallery.activities || []).find((x) => x.id === actId);
+    return a ? a.photos.map((p) => Object.assign({ actName: a.name, actDate: a.date }, p)) : [];
+  }
+
+  /** หน้าแรก: แถบ "ผลงานล่าสุด" (โหลดทีหลัง ไม่ทำให้หน้าแรกช้า) */
+  function homeGalleryStrip() {
+    loadGallery().then((g) => {
+      const box = document.getElementById('home-gallery');
+      if (!box || state.route !== 'home') return;
+      const items = [];
+      (g.activities || []).forEach((a) => a.photos.slice(0, 2).forEach((p) => items.push({ a, p })));
+      if (!items.length) { box.remove(); return; }
+      box.innerHTML = `<div class="section-head"><div><h2>ผลงานล่าสุด</h2><p>ภาพจากกิจกรรมสิ่งแวดล้อมที่ผ่านมา</p></div>
+          <a class="link-more" href="#/gallery">ดูทั้งหมด ${ic('chevR', 'ic-sm')}</a></div>
+        <div class="home-gal">${items.slice(0, 8).map(({ a, p }) => `
+          <a class="home-gal-item" href="#/gallery" title="${esc(a.name)}"><img data-ph="${esc(p.id)}" alt="${esc(p.caption || a.name)}">
+            <span>${esc(a.name)}</span></a>`).join('')}</div>`;
+      fillThumbs();
+    }).catch(() => { const box = document.getElementById('home-gallery'); if (box) box.remove(); });
   }
 
   /* ---------- ฟอร์มเพิ่ม/แก้ไขกิจกรรม ---------- */
@@ -2468,6 +2893,18 @@
     admNew: () => openActForm(''),
     admEdit: (el) => openActForm(el.dataset.id),
     admOpen: (el) => go('admin/act/' + encodeURIComponent(el.dataset.id)),
+    admPhotos: (el) => { adm.scrollPhotos = true; go('admin/act/' + encodeURIComponent(el.dataset.id)); },
+    phEdit: (el) => openPhotoEdit(el.dataset.id),
+    phDelete: (el) => deletePhoto(el.dataset.id),
+    phDownload: (el) => downloadPhoto(el.dataset.id, adm.reg && adm.reg.activity.name),
+    phGallery: () => openLightbox(ph.list.map((p) => Object.assign({ actName: adm.reg && adm.reg.activity.name }, p)), 0),
+    lbNav: (el) => lbStep(Number(el.dataset.v)),
+    galType: (el) => {
+      ph.gType = el.dataset.v;
+      document.querySelectorAll('#gal-seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === ph.gType));
+      drawGalleryList();
+    },
+    galView: (el) => openLightbox(galleryPhotos(el.dataset.act), Number(el.dataset.i)),
     admFilter: (el) => { adm.filter = el.dataset.v; if (state.redrawAdmin) state.redrawAdmin(); },
     regFilter: (el) => { adm.regFilter = el.dataset.v; drawRegList(); },
     admCheck: (el) => admToggleCheck(el),
@@ -2579,11 +3016,12 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeModal();
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && document.querySelector('.lb')) { e.preventDefault(); lbStep(e.key === 'ArrowLeft' ? -1 : 1); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.act-card')) { e.preventDefault(); e.target.click(); }
   });
 
   /* ============================= BOOT ============================= */
-  const ROUTES = { home: renderHome, activities: renderActivities, act: renderDetail, history: renderHistory, profile: renderProfile, login: renderLogin, admin: renderAdmin, privacy: renderPrivacy, checkin: renderCheckin };
+  const ROUTES = { home: renderHome, activities: renderActivities, act: renderDetail, history: renderHistory, profile: renderProfile, login: renderLogin, admin: renderAdmin, privacy: renderPrivacy, checkin: renderCheckin, gallery: renderGallery };
 
   applyTheme();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderChrome());
