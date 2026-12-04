@@ -161,6 +161,30 @@
   function save(db) { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* ignore */ } }
 
   const fail = (message, code) => { const e = new Error(message); e.code = code || 'ERROR'; throw e; };
+
+  /* ตารางปี (v2.9) */
+  const planId = () => 'P' + Math.random().toString(16).slice(2, 12).toUpperCase();
+  const pTime = (v) => { const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(v || '').trim()); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; };
+  function cleanPlan(it) {
+    const s = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+    const p = { date: s(it.date, 10), start: pTime(it.start), end: pTime(it.end), name: s(it.name, 150), type: s(it.type, 40) || 'กิจกรรมสิ่งแวดล้อม',
+      icon: s(it.icon, 20), location: s(it.location, 200), description: String(it.description || '').trim().slice(0, 500), activityId: s(it.activityId, 40) };
+    if (!p.name) fail('กรุณาระบุชื่อกิจกรรม');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date)) fail('กรุณาระบุวันที่ให้ถูกต้อง');
+    if (p.start && p.end && p.start >= p.end) fail('เวลาเริ่มต้องน้อยกว่าเวลาสิ้นสุด');
+    if (!p.start) p.end = '';
+    return p;
+  }
+  function cleanMeta(m) {
+    const fy = Number(m.fiscalYear) || 0;
+    if (fy && (fy < 2560 || fy > 2700)) fail('ปีงบประมาณ (พ.ศ.) ไม่ถูกต้อง');
+    const s = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+    return { fiscalYear: fy, title: s(m.title, 150), organizer: s(m.organizer, 200), note: s(m.note, 300) };
+  }
+  const planOut = (db) => {
+    const items = (db.plan || []).slice().sort((a, b) => (a.date + a.start < b.date + b.start ? -1 : 1));
+    return { empty: !items.length && !db.planMeta, meta: db.planMeta || {}, items };
+  };
   let curDb = null; // ให้ pub() รู้รายชื่อผู้ดูแล
   const pub = (u) => {
     const type = u.userType || 'staff'; const ext = isExt(type);
@@ -538,6 +562,39 @@
         deptName: typeLabel(r.userType) + (r.org ? ' · ' + r.org : ''), date: today(), registeredAt: nowText(), regTs: Date.now(),
         checkedInAt: nowText(), participantType: r.userType, regId: 'R' + Math.random().toString(16).slice(2, 10).toUpperCase() });
       return { success: true, message: 'ลงทะเบียนหน้างานและเช็คอินสำเร็จ!', employeeName: r.name, deptName: typeLabel(r.userType), activityName: a.name, checkedInAt: nowText() };
+    },
+    /* ---------- ตารางกิจกรรมประจำปี (v2.9 · เลียนแบบ AnnualPlan.gs) ---------- */
+    annualPlan: (db) => planOut(db),
+    adminPlanSave: (db, r) => {
+      needAdmin(db, r.token);
+      const it = r.item || {};
+      const p = cleanPlan(it);
+      db.plan = db.plan || [];
+      let id = String(it.id || '');
+      const cur = id ? db.plan.find(x => x.id === id) : null;
+      if (id && !cur) fail('ไม่พบรายการนี้ในตาราง (อาจถูกลบไปแล้ว) กรุณารีเฟรชหน้า', 'NOT_FOUND');
+      if (!id) id = planId();
+      if (cur) Object.assign(cur, p); else db.plan.push(Object.assign({ id }, p));
+      return Object.assign(planOut(db), { savedId: id });
+    },
+    adminPlanDelete: (db, r) => {
+      needAdmin(db, r.token);
+      const i = (db.plan || []).findIndex(x => x.id === r.id);
+      if (i < 0) fail('ไม่พบรายการนี้ในตาราง (อาจถูกลบไปแล้ว)', 'NOT_FOUND');
+      db.plan.splice(i, 1);
+      return planOut(db);
+    },
+    adminPlanImport: (db, r) => {
+      needAdmin(db, r.token);
+      if ((db.plan || []).length) fail('มีตารางปีในระบบแล้ว กรุณารีเฟรชหน้า', 'CONFLICT');
+      db.plan = (r.items || []).map(it => Object.assign({ id: planId() }, cleanPlan(it)));
+      db.planMeta = cleanMeta(r.meta || {});
+      return Object.assign(planOut(db), { importedIds: db.plan.map(p => p.id) });
+    },
+    adminPlanMeta: (db, r) => {
+      needAdmin(db, r.token);
+      db.planMeta = cleanMeta(r.meta || {});
+      return planOut(db);
     },
     /* ---------- คลังภาพ ---------- */
     gallery: (db) => {

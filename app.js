@@ -1,8 +1,8 @@
-﻿/* Green Somdej — ระบบลงทะเบียนกิจกรรมสิ่งแวดล้อม (PWA) */
+/* Green Somdej — ระบบลงทะเบียนกิจกรรมสิ่งแวดล้อม (PWA) */
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.8.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.9.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -1112,18 +1112,26 @@
   };
   const poster = { a: null, fmt: 'a4', msg: MASCOT_MSG, blob: null, url: null, timer: null };
 
+  const PLAN_POSTER_FORMATS = {
+    a4: { label: 'A4 แนวตั้ง', sub: 'พิมพ์ติดบอร์ด', build: planPosterA4, suffix: 'A4' },
+    square: { label: 'สี่เหลี่ยม', sub: 'LINE / Facebook', build: planPosterSquare, suffix: 'โซเชียล' }
+  };
+  const posterFormats = () => (poster.a && poster.a.plan ? PLAN_POSTER_FORMATS : POSTER_FORMATS);
+
   async function openPosterModal(a) {
     poster.a = a; poster.blob = null;
+    const FMT = posterFormats();
     openModal(`
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
         <div style="display:flex;gap:12px;align-items:center">
           <img src="mascot/leelawadee-wave.jpg" alt="" width="52" height="52" style="border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px var(--brand-100)">
-          <div><h3>โปสเตอร์ประชาสัมพันธ์</h3><p class="muted" style="margin:0;font-size:13.5px">พรีเซ็นเตอร์: น้องลีลาวดี · ${esc(a.name)}</p></div>
+          <div><h3>${a.plan ? 'โปสเตอร์รวมกิจกรรม' : 'โปสเตอร์ประชาสัมพันธ์'}</h3><p class="muted" style="margin:0;font-size:13.5px">พรีเซ็นเตอร์: น้องลีลาวดี · ${a.plan ? `${esc(PLAN.title)} · ${a.all.length} กิจกรรมที่กำลังจะมาถึง` : esc(a.name)}</p></div>
         </div>
         <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
       </div>
       <div class="poster-tools">
-        <div class="seg" id="poster-seg">${Object.entries(POSTER_FORMATS).map(([k, f]) =>
+        ${a.plan ? planPosterPickHtml(a) : ''}
+        <div class="seg" id="poster-seg">${Object.entries(FMT).map(([k, f]) =>
           `<button class="${poster.fmt === k ? 'on' : ''}" data-action="posterFmt" data-v="${k}">${f.label} <span class="muted">· ${f.sub}</span></button>`).join('')}</div>
         <div class="field" style="margin:0">
           <label for="poster-msg">คำพูดของน้องลีลาวดี</label>
@@ -1139,6 +1147,11 @@
       poster.msg = e.target.value;
       clearTimeout(poster.timer); poster.timer = setTimeout(renderPosterPreview, 450);
     });
+    const pl = document.getElementById('pp-list');
+    if (pl) pl.addEventListener('change', () => {
+      a.sel = Array.from(pl.querySelectorAll('input:checked')).map((x) => Number(x.value));
+      clearTimeout(poster.timer); poster.timer = setTimeout(renderPosterPreview, 250);
+    });
     renderPosterPreview();
   }
 
@@ -1148,19 +1161,22 @@
     box.classList.add('busy');
     await posterAssets();
     try {
-      const canvas = POSTER_FORMATS[poster.fmt].build(poster.a, poster.msg.trim() || MASCOT_MSG);
+      if (poster.a.plan && !poster.a.sel.length) throw new Error('กรุณาเลือกกิจกรรมอย่างน้อย 1 รายการ');
+      const canvas = posterFormats()[poster.fmt].build(poster.a, poster.msg.trim() || MASCOT_MSG);
       poster.blob = await canvasToBlob(canvas);
       if (poster.url) URL.revokeObjectURL(poster.url);
       poster.url = URL.createObjectURL(poster.blob);
       if (!document.body.contains(box)) return;
       box.innerHTML = `<img src="${poster.url}" alt="ตัวอย่างโปสเตอร์" class="${poster.fmt}">`;
     } catch (e) {
+      poster.blob = null;
       box.innerHTML = `<p class="muted">${esc(e.message)}</p>`;
     }
     box.classList.remove('busy');
   }
 
-  const posterFileName = () => `โปสเตอร์_${POSTER_FORMATS[poster.fmt].suffix}_${safeFile(poster.a.name)}.png`;
+  const posterFileName = () => poster.a.plan ? `โปสเตอร์รวมกิจกรรม_ปีงบ${FY.be}_${posterFormats()[poster.fmt].suffix}.png`
+    : `โปสเตอร์_${POSTER_FORMATS[poster.fmt].suffix}_${safeFile(poster.a.name)}.png`;
 
   function openQrModal(a) {
     openModal(`
@@ -1964,14 +1980,37 @@
   /* ======================= ตารางกิจกรรมประจำปี (v2.8) =======================
    * รวม 3 แหล่ง: แผนประจำปี (plan.js) + กิจกรรมที่เปิดลงทะเบียนในระบบ (จับคู่ด้วยวันที่) + ภาพผลงานของกิจกรรมที่จัดไปแล้ว
    * ผู้ที่ยังไม่เข้าสู่ระบบเห็นตารางทั้งปี · เข้าสู่ระบบแล้วกด "จองเข้าร่วม" ได้ทันที */
-  const PLAN = Object.assign({ fiscalYear: 0, title: 'ตารางกิจกรรมประจำปี', organizer: '', note: '', items: [] }, window.ANNUAL_PLAN || {});
-  const FY = (() => {
+  // v2.9: ผู้ดูแลแก้ไขตารางได้ในแอป (เก็บในชีต AnnualPlan) — ถ้าชีตยังว่าง/ยังไม่ติดตั้ง AnnualPlan.gs ใช้ docs/plan.js
+  const FILE_PLAN = window.ANNUAL_PLAN || {};
+  const PLAN = Object.assign({ fiscalYear: 0, title: 'ตารางกิจกรรมประจำปี', organizer: '', note: '', items: [] }, FILE_PLAN);
+  const planSt = { src: 'file', loaded: false, serverOk: false };
+  function calcFY() {
     const now = new Date();
     const be = Number(PLAN.fiscalYear) || (now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear()) + 543;
     const ce = be - 543;
     return { be, start: `${ce - 1}-10-01`, end: `${ce}-09-30`,
       months: Array.from({ length: 12 }, (_, i) => `${i < 3 ? ce - 1 : ce}-${pad(((9 + i) % 12) + 1)}`) };
-  })();
+  }
+  let FY = calcFY();
+  /** ใช้ข้อมูลตารางจากเซิร์ฟเวอร์ (ผลจาก annualPlan / adminPlan*) */
+  function applyPlan(r) {
+    planSt.loaded = true; planSt.serverOk = true;
+    if (!r || r.empty) return;
+    const m = r.meta || {};
+    PLAN.fiscalYear = Number(m.fiscalYear) || Number(FILE_PLAN.fiscalYear) || 0;
+    ['title', 'organizer', 'note'].forEach((k) => { PLAN[k] = m[k] || ''; });
+    if (!PLAN.title) PLAN.title = FILE_PLAN.title || 'ตารางกิจกรรมประจำปี';
+    PLAN.items = r.items || [];
+    planSt.src = 'sheet';
+    FY = calcFY();
+  }
+  async function loadPlan(force) {
+    if (planSt.loaded && !force) return PLAN;
+    return once('plan', async () => {
+      try { applyPlan(await api('annualPlan', { token: '' })); } catch (e) { planSt.loaded = true; /* เซิร์ฟเวอร์ยังไม่มี AnnualPlan.gs → ใช้ไฟล์ */ }
+      return PLAN;
+    });
+  }
   const inFY = (d) => !!d && d >= FY.start && d <= FY.end;
   const SB_KEY = 'gs_sb_hide';
   const NO_SB = { login: 1, checkin: 1, admin: 1, calendar: 1, privacy: 1 };
@@ -1999,11 +2038,21 @@
     const usedA = new Set(); const usedG = new Set();
     const pick = (list, used, test) => { const x = list.find((o) => !used.has(o.id) && test(o)); if (x) used.add(x.id); return x || null; };
     const out = (PLAN.items || []).map((p, i) => ({
-      key: 'p' + (i + 1), plan: p, date: p.date, name: p.name, start: p.start || '', end: p.end || '', location: p.location || '',
-      type: p.type || 'กิจกรรมสิ่งแวดล้อม', icon: p.icon, description: p.description || '',
-      act: pick(acts, usedA, (a) => actDates(a).includes(p.date)),
-      gal: pick(gal, usedG, (g) => g.date === p.date || (g.date <= p.date && (g.lastDate || g.date) >= p.date))
+      key: p.id || 'p' + (i + 1), plan: p, date: p.date, name: p.name, start: p.start || '', end: p.end || '', location: p.location || '',
+      type: p.type || 'กิจกรรมสิ่งแวดล้อม', icon: p.icon, description: p.description || '', act: null, gal: null
     }));
+    // ผูกกับกิจกรรมในระบบ: 1) ที่ผู้ดูแลเลือกไว้ (activityId) ก่อน  2) ที่เหลือจับคู่ด้วยวันที่
+    out.forEach((e) => {
+      const id = e.plan.activityId;
+      if (!id) return;
+      e.act = pick(acts, usedA, (a) => a.id === id);
+      e.gal = pick(gal, usedG, (g) => g.id === id);
+      if (e.act) { const d = actDates(e.act).find(inFY); if (d) e.date = d; }
+    });
+    out.forEach((e) => {
+      if (!e.act && !e.plan.activityId) e.act = pick(acts, usedA, (a) => actDates(a).includes(e.date));
+      if (!e.gal) e.gal = pick(gal, usedG, (g) => (e.act && g.id === e.act.id) || (!e.plan.activityId && (g.date === e.date || (g.date <= e.date && (g.lastDate || g.date) >= e.date))));
+    });
     // กิจกรรมในระบบ/ผลงานที่ไม่อยู่ในแผน (ภายในปีงบเดียวกัน) แสดงต่อท้ายเป็น "กิจกรรมเพิ่มเติม"
     acts.forEach((a) => {
       if (usedA.has(a.id)) return;
@@ -2078,10 +2127,19 @@
       out.push(`<button class="btn btn-ghost btn-sm" data-action="calIcs" data-key="${esc(e.key)}">${ic('plusCal', 'ic-sm')} บันทึกลงปฏิทิน</button>`);
       out.push(`<button class="btn btn-ghost btn-sm" data-action="calShare" data-key="${esc(e.key)}">${ic('share', 'ic-sm')} ชวนเพื่อน</button>`);
     }
-    if (!e.past && !e.act && e.plan && state.user && state.user.isAdmin) {
-      out.push(`<button class="btn btn-ghost btn-sm btn-vis" data-action="calCreate" data-key="${esc(e.key)}">${ic('plus', 'ic-sm')} สร้างในระบบเพื่อเปิดจอง</button>`);
-    }
     return out.join('');
+  }
+
+  const isAdm = () => !!(state.user && state.user.isAdmin);
+  /** แถบเครื่องมือผู้ดูแล ในแต่ละรายการของตารางปี */
+  function entryAdminHtml(e) {
+    if (!isAdm()) return '';
+    const k = esc(e.key); const out = [];
+    if (e.plan) out.push(`<button class="btn btn-ghost btn-sm" data-action="planEdit" data-key="${k}">${ic('edit', 'ic-sm')} แก้ไขวัน/เวลา/สถานที่</button>`);
+    else if (e.act) out.push(`<button class="btn btn-ghost btn-sm" data-action="planAddFrom" data-key="${k}">${ic('plus', 'ic-sm')} เพิ่มเข้าตารางปี</button>`);
+    if (e.act) out.push(`<button class="btn btn-ghost btn-sm" data-action="calEditAct" data-key="${k}">${ic('calendar', 'ic-sm')} แก้ไขรอบจองในระบบ</button>`);
+    else if (!e.past && e.plan) out.push(`<button class="btn btn-ghost btn-sm btn-vis" data-action="calCreate" data-key="${k}">${ic('plus', 'ic-sm')} สร้างในระบบเพื่อเปิดจอง</button>`);
+    return `<div class="cal-admin"><span class="cal-admin-tag">${ic('shield', 'ic-sm')} ผู้ดูแล</span>${out.join('')}</div>`;
   }
 
   /* ---------- แถบด้านซ้าย: ตารางกิจกรรมประจำปี ---------- */
@@ -2090,9 +2148,17 @@
     document.body.classList.toggle('sb-hidden', LS.get(SB_KEY) === 1);
     drawSidebar();
     if (NO_SB[state.route]) return;
-    const jobs = [loadActs().catch(() => null), loadGallery().catch(() => null)];
+    Promise.all(planJobs()).then(() => {
+      drawSidebar();
+      const hp = state.route === 'home' && document.getElementById('home-plan');
+      if (hp) hp.innerHTML = homePlanHtml();
+    });
+  }
+  /** ข้อมูลที่ตารางปีต้องใช้ (โหลดพร้อมกัน แต่ละอย่างพังได้โดยไม่กระทบอย่างอื่น) */
+  function planJobs() {
+    const jobs = [loadPlan(), loadActs().catch(() => null), loadGallery().catch(() => null)];
     if (state.token) jobs.push(loadHistory().catch(() => null));
-    Promise.all(jobs).then(() => drawSidebar());
+    return jobs;
   }
 
   function drawSidebar() {
@@ -2183,9 +2249,7 @@
   /* ---------- #/calendar — ตารางกิจกรรมทั้งปี (สาธารณะ) ---------- */
   async function renderCalendar(arg) {
     drawCalendar(arg);
-    const jobs = [loadActs().catch(() => null), loadGallery().catch(() => null)];
-    if (state.token) jobs.push(loadHistory().catch(() => null));
-    await Promise.all(jobs);
+    await Promise.all(planJobs());
     if (state.route !== 'calendar') return;
     drawCalendar(arg);
   }
@@ -2208,6 +2272,7 @@
           ${e.gal && e.gal.participants ? `<span>${ic('users', 'ic-sm')} ผู้เข้าร่วม ${e.gal.participants} คน</span>` : ''}</div>
         ${e.description ? `<p class="cal-desc">${esc(e.description)}</p>` : ''}
         ${(() => { const x = entryActionsHtml(e, s, false); return x ? `<div class="cal-actions">${x}</div>` : ''; })()}
+        ${entryAdminHtml(e)}
         ${photos.length ? carouselHtml('c-' + e.key, photos, e.name)
           : e.past ? `<div class="cal-nophoto">${ic('camera', 'ic-sm')} ภาพบรรยากาศกิจกรรมจะเผยแพร่ที่นี่เร็วๆ นี้</div>` : ''}
       </div>
@@ -2238,9 +2303,22 @@
         <div class="hero-actions">
           ${next ? `<button class="btn btn-white" data-action="calJump" data-key="${esc(next.key)}">${ic('star2')} กิจกรรมถัดไป · ${daysText(next.date)}</button>` : ''}
           <button class="btn btn-glass" data-action="calIcsAll">${ic('plusCal')} เพิ่มทั้งปีลงปฏิทิน</button>
+          ${isAdm() ? `<button class="btn btn-glass" data-action="planPoster">${ic('image')} โปสเตอร์รวมกิจกรรม</button>` : ''}
           ${state.user ? '' : `<a class="btn btn-glass" href="#/login">${ic('user')} เข้าสู่ระบบเพื่อจอง</a>`}
         </div>
       </section>
+      ${isAdm() ? `<section class="card plan-admin">
+          <div class="pa-head"><span class="pa-ic">${ic('shield')}</span>
+            <div><b>จัดการตารางกิจกรรมประจำปี (ผู้ดูแล)</b>
+              <small>${planSt.src === 'sheet' ? 'ข้อมูลจากชีต AnnualPlan — แก้ไขแล้วทุกคนเห็นทันที'
+                : planSt.serverOk ? 'ตอนนี้ใช้ข้อมูลจากไฟล์ plan.js — แก้ไขครั้งแรกระบบจะนำเข้าตารางทั้งหมดมาไว้ในชีตให้อัตโนมัติ'
+                : 'ยังแก้ไขในแอปไม่ได้ — ต้องเพิ่มไฟล์ AnnualPlan.gs ใน Apps Script และ Deploy เวอร์ชันใหม่ก่อน (ดู README v2.9)'}</small></div></div>
+          <div class="pa-actions">
+            <button class="btn btn-primary btn-sm" data-action="planAdd">${ic('plus', 'ic-sm')} เพิ่มกิจกรรมในตาราง</button>
+            <button class="btn btn-ghost btn-sm" data-action="planMeta">${ic('edit', 'ic-sm')} แก้ไขชื่อตาราง / ปีงบ</button>
+            <button class="btn btn-ghost btn-sm" data-action="planPoster">${ic('image', 'ic-sm')} ทำโปสเตอร์รวมกิจกรรมที่กำลังจะมาถึง</button>
+          </div>
+        </section>` : ''}
       ${lv ? `<section class="cal-level card">
           <span class="cl-ic">${ic(lv.cur.icon, 'ic-lg')}</span>
           <div class="cl-main"><small>ระดับนักรักษ์โลกของคุณ ปี ${FY.be}</small><b>${esc(lv.cur.name)}</b>
@@ -2307,6 +2385,322 @@
       toast(err.message, 'err');
       if (document.body.contains(el)) { el.disabled = false; el.innerHTML = html; }
     }
+  }
+
+  /* ---------- ผู้ดูแล: เพิ่ม / แก้ไข / ลบ รายการในตารางปี (v2.9) ---------- */
+  const PLAN_ICON_OPTS = [['broom', 'เก็บขยะ / ทำความสะอาด'], ['leaf', 'สิ่งแวดล้อม / ต้นไม้'], ['sun', 'Big Cleaning Day'], ['moon', 'ปิดไฟ / Earth Hour'],
+    ['megaphone', 'รณรงค์ / Road show'], ['award', 'ประกวด / มอบรางวัล'], ['users', 'ชุมชน / จิตอาสา'], ['book', 'อบรม / ให้ความรู้'], ['zap', 'พลังงาน'], ['star', 'อื่นๆ']];
+  const planPayload = (p) => ({ date: p.date, start: p.start || '', end: p.end || '', name: p.name, type: p.type || '', icon: p.icon || '',
+    location: p.location || '', description: p.description || '', activityId: p.activityId || '' });
+
+  /** ตารางยังมาจากไฟล์ plan.js → นำเข้าไปไว้ในชีตก่อน (ครั้งแรกครั้งเดียว) · คืน { 'p1': 'Pxxxx', ... } */
+  async function ensureSheetPlan() {
+    if (planSt.src === 'sheet') return {};
+    if (!planSt.serverOk) await loadPlan(true);
+    if (planSt.src === 'sheet') return {};
+    if (!planSt.serverOk) throw new Error('ยังแก้ไขตารางในแอปไม่ได้ — ต้องเพิ่มไฟล์ AnnualPlan.gs ใน Apps Script และ Deploy เวอร์ชันใหม่ก่อน');
+    const r = await api('adminPlanImport', { meta: { fiscalYear: PLAN.fiscalYear, title: PLAN.title, organizer: PLAN.organizer, note: PLAN.note },
+      items: PLAN.items.map(planPayload) });
+    const map = {};
+    (r.importedIds || []).forEach((id, i) => { map['p' + (i + 1)] = id; });
+    applyPlan(r);
+    toast('นำเข้าตารางจากไฟล์ plan.js ไปไว้ในชีต AnnualPlan แล้ว', 'ok');
+    return map;
+  }
+  function afterPlanChange() {
+    drawSidebar();
+    if (state.route === 'calendar') drawCalendar();
+  }
+  async function savePlanItem(item) {
+    const map = await ensureSheetPlan();
+    if (item.id && map[item.id]) item.id = map[item.id];
+    const r = await api('adminPlanSave', { item });
+    applyPlan(r);
+    afterPlanChange();
+    return r.savedId;
+  }
+
+  function openPlanForm(key, prefill) {
+    const e = key ? planEntries().find((x) => x.key === key) : null;
+    const p = Object.assign({ name: '', date: '', start: '', end: '', type: 'กิจกรรมสิ่งแวดล้อม', icon: '', location: '', description: '', activityId: '' },
+      e && e.plan ? e.plan : {}, prefill || {});
+    const acts = (state.acts || []).filter((a) => actDates(a).some(inFY));
+    const linkOpts = acts.map((a) => [a.id, `${fmtD(actDates(a).find(inFY))} · ${a.name}`]);
+    if (p.activityId && !acts.some((a) => a.id === p.activityId)) linkOpts.unshift([p.activityId, `กิจกรรมรหัส ${p.activityId} (จัดไปแล้ว/ไม่แสดงในรายการ)`]);
+    const types = Array.from(new Set(Object.keys(TYPES).concat(p.type ? [p.type] : [])));
+    openModal(`
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div><h3>${e && e.plan ? 'แก้ไขรายการในตารางปี' : 'เพิ่มกิจกรรมในตารางปี'}</h3>
+          <p class="muted" style="margin:2px 0 0;font-size:13.5px">${esc(PLAN.title)} · ทุกคนเห็นการเปลี่ยนแปลงทันที (หน้าสาธารณะ)</p></div>
+        <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
+      </div>
+      <form id="plan-form" style="margin-top:16px" novalidate>
+        <div class="form-error" id="plan-err"></div>
+        <div class="field"><label>ชื่อกิจกรรม *</label><input class="input" name="name" value="${esc(p.name)}" maxlength="150" required placeholder="เช่น กิจกรรมเก็บขยะและทำความสะอาด"></div>
+        <div class="row3">
+          <div class="field"><label>วันที่ *</label><input class="input" type="date" name="date" value="${esc(p.date)}" required></div>
+          <div class="field"><label>เวลาเริ่ม</label><input class="input" type="time" name="start" value="${esc(p.start)}"></div>
+          <div class="field"><label>เวลาสิ้นสุด <small class="muted">(ถ้ามี)</small></label><input class="input" type="time" name="end" value="${esc(p.end)}"></div>
+        </div>
+        <div class="field"><label>สถานที่</label><input class="input" name="location" value="${esc(p.location)}" maxlength="200" placeholder="เช่น บริเวณสวนสมเด็จและรอบเขา"></div>
+        <div class="row2">
+          <div class="field"><label>ประเภท</label><select class="input" name="type">${types.map((t) => `<option ${t === p.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+          <div class="field"><label>ไอคอน</label><select class="input" name="icon"><option value="">ตามประเภท</option>${PLAN_ICON_OPTS.map(([v, l]) => `<option value="${v}" ${v === p.icon ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+        </div>
+        <div class="field"><label>รายละเอียด <small class="muted">(ไม่บังคับ)</small></label><textarea class="input" name="description" rows="2" maxlength="500">${esc(p.description)}</textarea></div>
+        <div class="field"><label>ผูกกับกิจกรรมในระบบ (ปุ่มจองเข้าร่วม)</label>
+          <select class="input" name="activityId"><option value="">อัตโนมัติ — จับคู่กิจกรรมในระบบที่จัดวันเดียวกัน</option>
+            ${linkOpts.map(([v, l]) => `<option value="${esc(v)}" ${v === p.activityId ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <span class="hint">เลือกเองเมื่อวันในตารางกับรอบจองในระบบไม่ตรงกัน · ยังไม่มีกิจกรรมในระบบ = กด "สร้างในระบบเพื่อเปิดจอง" ในหน้าตารางปี</span></div>
+        ${e && e.act ? `<div class="tip warn" style="margin-top:4px">${ic('info')}<div>รายการนี้เปิดจองในระบบแล้ว (<b>${esc(e.act.name)}</b>) — หน้าตารางแสดงวัน/เวลา/สถานที่ตาม "รอบจอง" ของกิจกรรมในระบบ
+          <label class="check-line" style="margin:8px 0 4px"><input type="checkbox" name="syncAct" checked>
+            <span><b>อัปเดตกิจกรรมในระบบให้ตรงด้วย</b> (สถานที่ + วัน/เวลารอบจอง) · ถ้ามีหลายรอบ หรือมีผู้จองแล้ว ระบบจะเปลี่ยนเฉพาะสถานที่ ส่วนรอบจองให้แก้ที่
+            <a href="javascript:void 0" data-action="calEditAct" data-key="${esc(e.key)}">แก้ไขรอบจองในระบบ</a></span></label></div></div>` : ''}
+        <div class="modal-actions" style="justify-content:space-between">
+          <div>${e && e.plan ? `<button type="button" class="btn btn-ghost btn-danger-ghost" data-action="planDelete" data-key="${esc(e.key)}">${ic('trash', 'ic-sm')} ลบออกจากตาราง</button>` : ''}</div>
+          <div style="display:flex;gap:10px"><button type="button" class="btn btn-ghost" data-action="closeModal">ยกเลิก</button>
+            <button class="btn btn-primary">${ic('check')} ${e && e.plan ? 'บันทึกการแก้ไข' : 'เพิ่มลงตาราง'}</button></div>
+        </div>
+      </form>`, 'wide');
+    bindForm('plan-form', 'plan-err', async (f) => {
+      const item = {
+        id: e && e.plan ? (e.plan.id || e.key) : '', name: f.name.value.trim(), date: f.date.value, start: f.start.value, end: f.end.value,
+        location: f.location.value.trim(), type: f.type.value, icon: f.icon.value, description: f.description.value.trim(), activityId: f.activityId.value
+      };
+      if (!item.name) throw new Error('กรุณาระบุชื่อกิจกรรม');
+      if (!item.date) throw new Error('กรุณาเลือกวันที่');
+      if (item.start && item.end && item.start >= item.end) throw new Error('เวลาเริ่มต้องน้อยกว่าเวลาสิ้นสุด');
+      if (!inFY(item.date) && !window.confirm(`วันที่นี้อยู่นอกปีงบประมาณ ${FY.be} จึงจะไม่แสดงในตารางปีนี้ — บันทึกต่อหรือไม่?`)) return;
+      const linked = e && e.act;
+      if (linked && !item.activityId) item.activityId = e.act.id; // คงการผูกไว้ แม้เลื่อนวัน
+      const id = await savePlanItem(item);
+      let note = '';
+      if (linked && f.syncAct && f.syncAct.checked) {
+        try { note = await syncLinkedAct(e.act.id, item); } catch (err) { note = 'แต่ยังอัปเดตกิจกรรมในระบบไม่ได้: ' + err.message; }
+      }
+      closeModal();
+      toast((e && e.plan ? 'บันทึกการแก้ไขแล้ว — ทุกคนเห็นทันที' : 'เพิ่มลงตารางปีแล้ว') + (note ? ' · ' + note : ''), note && /ไม่ได้|ให้แก้/.test(note) ? '' : 'ok');
+      if (state.route === 'calendar' && id) ACTIONS.calJump({ dataset: { key: id } });
+    });
+  }
+
+  async function deletePlanItem(key) {
+    const e = planEntries().find((x) => x.key === key);
+    if (!e || !e.plan) return;
+    const ok = await confirmModal('ลบออกจากตารางปี?', `<b>${esc(e.name)}</b><br><span class="muted">${fmtDLong(e.date)} — ลบเฉพาะรายการในตาราง
+      ${e.act ? '· กิจกรรมและผู้ลงทะเบียนในระบบยังอยู่ (จะแสดงเป็น "กิจกรรมเพิ่มเติม")' : ''}</span>`, 'ลบรายการ', true);
+    if (!ok) return;
+    try {
+      const map = await ensureSheetPlan();
+      applyPlan(await api('adminPlanDelete', { id: map[key] || e.plan.id || key }));
+      afterPlanChange();
+      toast('ลบออกจากตารางปีแล้ว', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  }
+
+  function openPlanMeta() {
+    openModal(`
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div><h3>ชื่อตาราง / ปีงบประมาณ</h3><p class="muted" style="margin:2px 0 0;font-size:13.5px">แสดงที่หัวหน้า "ตารางปี" แถบด้านซ้าย และโปสเตอร์</p></div>
+        <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
+      </div>
+      <form id="pm-form" style="margin-top:16px" novalidate>
+        <div class="form-error" id="pm-err"></div>
+        <div class="row2">
+          <div class="field"><label>ปีงบประมาณ (พ.ศ.)</label><input class="input" type="number" name="fiscalYear" min="2560" max="2700" value="${esc(FY.be)}">
+            <span class="hint">ปีงบ ${FY.be} = ต.ค. ${FY.be - 1} – ก.ย. ${FY.be}</span></div>
+          <div class="field"><label>ชื่อตาราง</label><input class="input" name="title" maxlength="150" value="${esc(PLAN.title)}"></div>
+        </div>
+        <div class="field"><label>ผู้จัด / หน่วยงานรับผิดชอบ</label><input class="input" name="organizer" maxlength="200" value="${esc(PLAN.organizer)}"></div>
+        <div class="field"><label>หมายเหตุ</label><input class="input" name="note" maxlength="300" value="${esc(PLAN.note)}" placeholder="เช่น กำหนดการอาจมีการเปลี่ยนแปลงตามความเหมาะสม"></div>
+        <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="closeModal">ยกเลิก</button>
+          <button class="btn btn-primary">${ic('check')} บันทึก</button></div>
+      </form>`, 'wide');
+    bindForm('pm-form', 'pm-err', async (f) => {
+      const meta = { fiscalYear: Number(f.fiscalYear.value) || 0, title: f.title.value.trim(), organizer: f.organizer.value.trim(), note: f.note.value.trim() };
+      if (meta.fiscalYear && (meta.fiscalYear < 2560 || meta.fiscalYear > 2700)) throw new Error('กรุณาระบุปีงบประมาณเป็น พ.ศ. เช่น 2570');
+      await ensureSheetPlan();
+      applyPlan(await api('adminPlanMeta', { meta }));
+      closeModal(); afterPlanChange(); toast('บันทึกแล้ว', 'ok');
+    });
+  }
+
+  /** แก้ไขกิจกรรมในระบบให้ตรงกับตาราง: สถานที่เสมอ · วัน/เวลาเฉพาะกรณีมีรอบเดียวและยังไม่มีผู้จอง (รหัสรอบผูกกับวัน-เวลา) */
+  async function syncLinkedAct(actId, item) {
+    await loadAdmin(true);
+    const a = (state.adminActs || []).find((x) => x.id === actId);
+    if (!a) return 'ไม่พบกิจกรรมในระบบ';
+    const lines = String(a.slotsText || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const cap = lines.length === 1 ? ((/\s(\d+)\s*$/.exec(lines[0]) || [])[1] || '') : '';
+    const newLine = item.date + (item.start ? ` ${item.start}-${item.end || addMin(item.start, 90)}` : '') + (cap ? ` ${cap}` : '');
+    const slotChange = lines.length ? (lines.length === 1 && lines[0] !== newLine) : (a.activityDate !== item.date);
+    const canSlot = lines.length <= 1 && !(a.registeredCount > 0);
+    const locChange = !!item.location && item.location !== a.location;
+    if (!locChange && !(slotChange && canSlot)) return slotChange ? 'มีผู้จองแล้ว/มีหลายรอบ — ให้แก้รอบจองในระบบเอง' : '';
+    const payload = {
+      id: a.id, name: a.name, type: a.type, location: locChange ? item.location : a.location, description: a.description || '',
+      slotsText: slotChange && canSlot && lines.length ? newLine : (a.slotsText || ''),
+      activityDate: slotChange && canSlot && !lines.length ? item.date : (lines.length ? '' : a.activityDate),
+      regStart: a.regStart || '', regEnd: a.regEnd || '', requireCheckIn: !!a.requireCheckIn,
+      audience: a.audience && a.audience.length ? a.audience : ['staff'], isPublic: !!a.isPublic
+    };
+    await api('adminSaveActivity', { activity: payload });
+    adm.data = null; state.acts = null;
+    await loadActs(true).catch(() => {});
+    afterPlanChange();
+    return slotChange && !canSlot ? 'อัปเดตสถานที่แล้ว — มีผู้จองแล้ว/มีหลายรอบ ให้แก้รอบจองในระบบเอง' : 'อัปเดตกิจกรรมในระบบให้ตรงแล้ว';
+  }
+
+  /** เปิดฟอร์มแก้ไขกิจกรรมในระบบ (รอบจอง) จากหน้าตารางปี */
+  async function editLinkedAct(key) {
+    const e = planEntries().find((x) => x.key === key);
+    if (!e || !e.act) return;
+    try { if (!(state.adminActs || []).some((a) => a.id === e.act.id)) await loadAdmin(true); } catch (err) { toast(err.message, 'err'); return; }
+    if (!(state.adminActs || []).some((a) => a.id === e.act.id)) { toast('ไม่พบกิจกรรมนี้ในหน้าผู้ดูแล', 'err'); return; }
+    openActForm(e.act.id, null, () => { state.acts = null; loadActs(true).then(afterPlanChange).catch(() => {}); });
+  }
+
+  /* ---------- โปสเตอร์รวมกิจกรรมที่กำลังจะมาถึง (v2.9) ---------- */
+  const PLAN_POSTER_MAX = { a4: 8, square: 5 };
+  function openPlanPoster() {
+    const all = planEntries().filter((e) => !e.past);
+    if (!all.length) { toast('ไม่มีกิจกรรมที่กำลังจะมาถึงในตารางปีนี้'); return; }
+    openPosterModal({ plan: true, name: 'กิจกรรมที่กำลังจะมาถึง', all, sel: all.slice(0, PLAN_POSTER_MAX.a4).map((_, i) => i) });
+  }
+  const planPosterEntries = (a, fmt) => a.sel.slice().sort((x, y) => x - y).map((i) => a.all[i]).slice(0, PLAN_POSTER_MAX[fmt]);
+  function planPosterPickHtml(a) {
+    return `<div class="field" style="margin:0"><label>กิจกรรมบนโปสเตอร์ <small class="muted">(A4 สูงสุด ${PLAN_POSTER_MAX.a4} · สี่เหลี่ยมสูงสุด ${PLAN_POSTER_MAX.square} รายการแรกที่เลือก)</small></label>
+      <div class="pp-list" id="pp-list">${a.all.map((e, i) => `<label class="pp-item"><input type="checkbox" value="${i}" ${a.sel.includes(i) ? 'checked' : ''}>
+        <span><b>${fmtDShort(e.date)}</b> ${esc(e.name)}</span></label>`).join('')}</div></div>`;
+  }
+  function posterTag(e) {
+    const a = e.act;
+    if (a && a.canRegister) return ['เปิดจองแล้ว', '#10a37f'];
+    if (a && a.regStatus === 'not_yet' && a.regStart) { const d = parseD(a.regStart); return [`เปิดจอง ${d.getDate()} ${MON[d.getMonth()]}`, '#f59e0b']; }
+    return ['เร็วๆ นี้', '#0ea5e9'];
+  }
+  const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); const c = (s) => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f))); return `rgb(${c(16)},${c(8)},${c(0)})`; };
+  const fitLine = (ctx, text, maxW) => { const l = wrapText(ctx, text, maxW); return l.length > 1 ? l[0].replace(/.{0,1}$/, '…') : (l[0] || ''); };
+
+  /** แถวกิจกรรม 1 รายการบนโปสเตอร์ (dark = พื้นเข้ม) */
+  function posterRow(ctx, e, x, y, w, h, dark) {
+    const t = typeInfo(e.type); const d = parseD(e.date);
+    shadowed(ctx, dark ? 0 : 22, dark ? 0 : 8, 'rgba(5,59,51,.12)', () => {
+      ctx.fillStyle = dark ? 'rgba(255,255,255,.12)' : '#fff'; roundRect(ctx, x, y, w, h, Math.min(26, h * 0.24)); ctx.fill();
+    });
+    const bw = Math.round(h * 0.92), bx = x + (h - bw) / 2 * 0.6, by = y + (h - bw) / 2;
+    const g = ctx.createLinearGradient(bx, by, bx + bw, by + bw); g.addColorStop(0, shade(t.color, 0.78)); g.addColorStop(1, t.color);
+    ctx.fillStyle = g; roundRect(ctx, bx, by, bw, bw, bw * 0.22); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = `700 ${Math.round(bw * 0.4)}px ${PF}`; ctx.fillText(String(d.getDate()), bx + bw / 2, by + bw * 0.52);
+    ctx.font = `600 ${Math.round(bw * 0.17)}px ${PF}`; ctx.fillText(`${MON[d.getMonth()]} ${String(d.getFullYear() + 543).slice(2)}`, bx + bw / 2, by + bw * 0.8);
+    ctx.textAlign = 'left';
+    const [tag, tc] = posterTag(e);
+    const ts = Math.max(16, Math.min(24, Math.round(h * 0.17)));
+    ctx.font = `600 ${ts}px ${PF}`;
+    const tw = ctx.measureText(tag).width + ts * 1.6;
+    const tx = x + w - tw - h * 0.18, ty = y + h * 0.16;
+    pill(ctx, tx, ty, tag, ts, tc, '#fff');
+    const lx = bx + bw + h * 0.2, nameSize = Math.round(Math.min(38, h * 0.3));
+    ctx.fillStyle = dark ? '#fff' : '#0d1f1a'; ctx.font = `700 ${nameSize}px ${PF}`;
+    ctx.fillText(fitLine(ctx, e.name, tx - lx - 16), lx, y + h * 0.37);
+    const ms = Math.round(Math.min(26, h * 0.2));
+    ctx.fillStyle = dark ? 'rgba(255,255,255,.85)' : '#4b5f58'; ctx.font = `500 ${ms}px ${PF}`;
+    const when = `วัน${DOW[d.getDay()]}${e.start ? ' · ' + timeRange(e) : ''}`;
+    if (h >= 90 && e.location) {
+      ctx.fillText(fitLine(ctx, when, w - (lx - x) - 20), lx, y + h * 0.63);
+      ctx.fillText(fitLine(ctx, 'สถานที่: ' + e.location, w - (lx - x) - 24), lx, y + h * 0.87);
+    } else {
+      ctx.fillText(fitLine(ctx, when + (e.location ? ' · ' + e.location : ''), w - (lx - x) - 20), lx, y + h * 0.74);
+    }
+  }
+
+  function planPosterA4(a, msg) {
+    const W = 1240, H = 1754;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
+    bg.addColorStop(0, '#e6fbf1'); bg.addColorStop(0.5, '#f4fcff'); bg.addColorStop(1, '#e3f7ec');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    circle(ctx, W - 60, 120, 300, 'rgba(52,199,154,.16)');
+    circle(ctx, 40, 1000, 220, 'rgba(14,165,233,.07)');
+    leafShape(ctx, 60, 560, 1.1, -0.5, 'rgba(16,163,127,.12)');
+    plumeria(ctx, 860, 120, 40, 0.3, 0.9);
+    plumeria(ctx, 90, 1250, 30, 0.7, 0.7);
+
+    drawLogoHeader(ctx, 70, 60, 92, true);
+    pill(ctx, 70, 196, `ตารางกิจกรรมสิ่งแวดล้อม ปีงบ ${FY.be}`, 28, '#0e8a6a', '#fff');
+    const mW = 220, mH = 252, mX = W - 70 - mW, mY = 56;
+    drawMascotCard(ctx, mX, mY, mW, mH, 32);
+    speechBubble(ctx, mX - 90, mY + mH + 20, 310, 92, mX + 110, mY + mH, msg, 27);
+    ctx.fillStyle = '#053b33'; ctx.font = `700 70px ${PF}`;
+    ctx.fillText('กิจกรรมที่กำลังจะมาถึง', 70, 340);
+    ctx.fillStyle = '#3d5a52'; ctx.font = `500 29px ${PF}`;
+    wrapText(ctx, PLAN.organizer || 'ร่วมกันสร้างโรงพยาบาลสีเขียวไปด้วยกัน', mX - 70 - 120).slice(0, 2).forEach((l, i) => ctx.fillText(l, 70, 396 + i * 40));
+
+    const list = planPosterEntries(a, 'a4');
+    const more = a.all.length - list.length;
+    const top = 470, bottom = H - 96 - 250 - (more > 0 ? 64 : 34);
+    const gap = 14, rowH = Math.min(140, Math.floor((bottom - top) / Math.max(1, list.length)) - gap);
+    list.forEach((e, i) => posterRow(ctx, e, 70, top + i * (rowH + gap), W - 140, rowH, false));
+    if (more > 0) {
+      ctx.fillStyle = '#0b6b55'; ctx.font = `600 28px ${PF}`; ctx.textAlign = 'center';
+      ctx.fillText(`และอีก ${more} กิจกรรม — สแกน QR ดูตารางทั้งปี`, W / 2, top + list.length * (rowH + gap) + 30); ctx.textAlign = 'left';
+    }
+
+    const qX = 70, qY = H - 96 - 250, qW = W - 140, qH = 222;
+    shadowed(ctx, 50, 18, 'rgba(5,59,51,.18)', () => { ctx.fillStyle = '#fff'; roundRect(ctx, qX, qY, qW, qH, 36); ctx.fill(); });
+    ctx.fillStyle = '#053b33'; ctx.font = `700 38px ${PF}`; ctx.fillText('สแกนดูตารางทั้งปี & จองเข้าร่วม', qX + 46, qY + 62);
+    ['สแกน QR Code ด้วยกล้องมือถือ', 'เข้าสู่ระบบ (รหัสพนักงาน หรืออีเมล)', 'กด "จองเข้าร่วม" กิจกรรมที่สนใจ'].forEach((t, i) => {
+      const sy = qY + 112 + i * 44;
+      circle(ctx, qX + 66, sy - 10, 21, ['#10a37f', '#0ea5e9', '#f59e0b'][i]);
+      ctx.fillStyle = '#fff'; ctx.font = `700 24px ${PF}`; ctx.textAlign = 'center'; ctx.fillText(String(i + 1), qX + 66, sy - 1); ctx.textAlign = 'left';
+      ctx.fillStyle = '#0d1f1a'; ctx.font = `500 28px ${PF}`; ctx.fillText(t, qX + 102, sy);
+    });
+    const qs = 170, qx = qX + qW - qs - 40, qy = qY + 26;
+    const g2 = ctx.createLinearGradient(qx, qy, qx + qs, qy + qs); g2.addColorStop(0, '#34c79a'); g2.addColorStop(1, '#0e8a6a');
+    ctx.fillStyle = g2; roundRect(ctx, qx - 12, qy - 12, qs + 24, qs + 24, 26); ctx.fill();
+    ctx.fillStyle = '#fff'; roundRect(ctx, qx - 4, qy - 4, qs + 8, qs + 8, 20); ctx.fill();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(renderQR(document.createElement('canvas'), calUrl(), 1200), qx, qy, qs, qs);
+    ctx.imageSmoothingEnabled = true;
+
+    const fg = ctx.createLinearGradient(0, H - 100, W, H); fg.addColorStop(0, '#053b33'); fg.addColorStop(1, '#0e8a6a');
+    ctx.fillStyle = fg; ctx.fillRect(0, H - 96, W, 96);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = `600 26px ${PF}`;
+    ctx.fillText(PLAN.note ? `${PLAN.title} · ${PLAN.note}` : PLAN.title, W / 2, H - 54);
+    ctx.globalAlpha = 0.7; ctx.font = `400 19px ${PF}`; ctx.fillText(calUrl(), W / 2, H - 22); ctx.globalAlpha = 1; ctx.textAlign = 'left';
+    return c;
+  }
+
+  function planPosterSquare(a, msg) {
+    const W = 1080, H = 1080;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#053b33'); bg.addColorStop(0.55, '#0e8a6a'); bg.addColorStop(1, '#0891b2');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    circle(ctx, W - 40, 60, 260, 'rgba(255,255,255,.08)');
+    plumeria(ctx, W - 110, 110, 46, 0.4, 0.95);
+    drawLogoHeader(ctx, 56, 44, 72, false);
+    pill(ctx, 56, 146, `ตารางกิจกรรมสิ่งแวดล้อม ปีงบ ${FY.be}`, 24, 'rgba(255,255,255,.18)', '#fff');
+    ctx.fillStyle = '#fff'; ctx.font = `700 54px ${PF}`; ctx.fillText('กิจกรรมที่กำลังจะมาถึง', 56, 258);
+    const list = planPosterEntries(a, 'square');
+    const top = 284, bottom = 766, gap = 10;
+    const rowH = Math.min(112, Math.floor((bottom - top) / Math.max(1, list.length)) - gap);
+    list.forEach((e, i) => posterRow(ctx, e, 56, top + i * (rowH + gap), W - 112, rowH, true));
+
+    const mW = 190, mH = 220, mX = 56, mY = H - mH - 40;
+    drawMascotCard(ctx, mX, mY, mW, mH, 28);
+    speechBubble(ctx, mX + mW + 20, mY + 40, 330, 104, mX + mW - 10, mY + 120, msg, 27);
+    const qs = 190, qx = W - qs - 76, qy = H - qs - 92;
+    shadowed(ctx, 40, 14, 'rgba(0,0,0,.25)', () => { ctx.fillStyle = '#fff'; roundRect(ctx, qx - 20, qy - 20, qs + 40, qs + 84, 28); ctx.fill(); });
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(renderQR(document.createElement('canvas'), calUrl(), 1000), qx, qy, qs, qs);
+    ctx.imageSmoothingEnabled = true;
+    ctx.fillStyle = '#0b6b55'; ctx.font = `700 24px ${PF}`; ctx.textAlign = 'center';
+    ctx.fillText('สแกนจองเข้าร่วม', qx + qs / 2, qy + qs + 42); ctx.textAlign = 'left';
+    return c;
   }
 
   /* ---------- เพิ่มลงปฏิทิน (.ics) ---------- */
@@ -2387,7 +2781,7 @@
   }, 5000);
 
   /* ---------- ฟอร์มเพิ่ม/แก้ไขกิจกรรม ---------- */
-  async function openActForm(id, prefill) {
+  async function openActForm(id, prefill, onSaved) {
     let a = null;
     if (id) a = (state.adminActs || []).find((x) => x.id === id) || (adm.reg && adm.reg.activity.id === id ? adm.reg.activity : null);
     const types = (adm.data && adm.data.types) || ['อบรม', 'กิจกรรมรณรงค์', 'กิจกรรมสิ่งแวดล้อม', 'ประชุม/สัมมนา', 'อื่นๆ'];
@@ -2452,6 +2846,7 @@
       closeModal();
       toast(a ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มกิจกรรมแล้ว', 'ok');
       state.acts = null; adm.data = null;
+      if (onSaved) { onSaved(saved); return; }
       if (a && adm.reg && adm.reg.activity.id === a.id && /^#\/admin\/act\//.test(location.hash)) renderAdminAct(a.id);
       else if (!a) go('admin/act/' + encodeURIComponent(saved.id));
       else route();
@@ -3386,8 +3781,26 @@
       const e = planEntries().find((x) => x.key === el.dataset.key); if (!e) return;
       openActForm('', { name: e.name, type: e.type, location: e.location, description: e.description,
         slotsText: e.date + (e.start ? ` ${e.start}-${e.end || addMin(e.start, 90)}` : ''),
-        audience: USER_TYPES.map((t) => t.id), isPublic: true, requireCheckIn: true });
+        audience: USER_TYPES.map((t) => t.id), isPublic: true, requireCheckIn: true }, async (saved) => {
+        // ผูกรายการในตารางปีกับกิจกรรมที่เพิ่งสร้าง (ถ้าหลังบ้านรองรับ) แล้วอยู่หน้าตารางปีต่อ
+        if (e.plan && saved && saved.id) {
+          try { await savePlanItem(Object.assign(planPayload(e.plan), { id: e.plan.id || e.key, activityId: saved.id })); } catch (err) { /* จับคู่ตามวันที่แทน */ }
+        }
+        await loadActs(true).catch(() => {});
+        afterPlanChange();
+        toast('เปิดจองแล้ว — แก้ไขรายละเอียด/รูป/รายชื่อได้ที่หน้า "ผู้ดูแล"', 'ok');
+      });
     },
+    planAdd: () => openPlanForm('', { date: '' }),
+    planEdit: (el) => openPlanForm(el.dataset.key),
+    planAddFrom: (el) => {
+      const e = planEntries().find((x) => x.key === el.dataset.key); if (!e || !e.act) return;
+      openPlanForm('', { name: e.name, date: e.date, start: e.start, end: e.end, type: e.type, location: e.location, description: e.description, activityId: e.act.id });
+    },
+    planDelete: (el) => deletePlanItem(el.dataset.key),
+    planMeta: () => openPlanMeta(),
+    planPoster: () => openPlanPoster(),
+    calEditAct: (el) => editLinkedAct(el.dataset.key),
     sbToggle: () => {
       const hide = LS.get(SB_KEY) !== 1;
       LS.set(SB_KEY, hide ? 1 : 0);

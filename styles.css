@@ -867,3 +867,20 @@ img[data-ph]:not([src]) { visibility: visible; }
 .lb-th:hover { opacity: .85; }
 .lb-th.on { border-color: #fff; opacity: 1; }
 .lb-th img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ============ v2.9 ผู้ดูแลแก้ไขตารางปี + โปสเตอร์รวมกิจกรรม ============ */
+.cal-admin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line, #dbe7e2); }
+.cal-admin-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #7c3aed; background: #f3e8ff; padding: 3px 9px; border-radius: 999px; }
+.plan-admin { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 18px; margin-top: 16px;
+  border: 1.5px dashed #c4b5fd; background: linear-gradient(135deg, #faf5ff, #f0fdf8); }
+.pa-head { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 320px; }
+.pa-head b { display: block; font-size: 15px; }
+.pa-head small { display: block; color: var(--muted, #5b6f68); font-size: 13px; line-height: 1.45; margin-top: 2px; }
+.pa-ic { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; display: grid; place-items: center; background: #ede9fe; color: #7c3aed; }
+.pa-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; max-height: 168px; overflow: auto;
+  padding: 8px; border: 1px solid var(--line, #dbe7e2); border-radius: 12px; background: var(--bg-soft, #f7faf9); }
+.pp-item { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 1.4; padding: 5px 6px; border-radius: 8px; cursor: pointer; }
+.pp-item:hover { background: #fff; }
+.pp-item input { margin-top: 3px; accent-color: var(--brand-600, #0e8a6a); }
+.pp-item b { color: var(--brand-700, #0b6b55); font-weight: 600; margin-right: 4px; }
