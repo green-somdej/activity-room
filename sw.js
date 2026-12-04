@@ -1,13 +1,14 @@
-﻿/* Service worker — ทำให้ติดตั้งเป็นแอปได้ และเปิดหน้าแอปได้เร็วแม้เน็ตช้า
+/* Service worker — ทำให้ติดตั้งเป็นแอปได้ และเปิดหน้าแอปได้เร็วแม้เน็ตช้า
  * เปลี่ยนเลข VERSION ทุกครั้งที่แก้ไฟล์หน้าเว็บ เพื่อให้เครื่องผู้ใช้โหลดของใหม่ */
-const VERSION = 'gs-v2.7.0';
-const V = '?v=2.7.0';
+const VERSION = 'gs-v2.8.0';
+const V = '?v=2.8.0';
 const SHELL = [
   './',
   './index.html',
   './styles.css' + V,
   './app.js' + V,
   './config.js' + V,
+  './plan.js' + V,
   './mock-api.js' + V,
   './manifest.webmanifest',
   './icons/favicon.svg',

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="th">
 <head>
   <meta charset="utf-8">
@@ -22,7 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2.7.0">
+  <link rel="stylesheet" href="styles.css?v=2.8.0">
 </head>
 <body>
   <div id="demo-bar"></div>
@@ -39,7 +39,11 @@
     <div class="topbar-right" id="topbar-right"></div>
   </header>
 
-  <main id="view" tabindex="-1"></main>
+  <div class="shell" id="shell">
+    <aside class="sidebar" id="sidebar" aria-label="ตารางกิจกรรมประจำปี"></aside>
+    <main id="view" tabindex="-1"></main>
+  </div>
+  <button class="sb-tab" id="sb-tab" data-action="sbToggle" aria-label="แสดงตารางกิจกรรมประจำปี"></button>
 
   <nav class="tabbar" id="tabbar" aria-label="เมนูหลัก"></nav>
 
@@ -48,8 +52,9 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <!-- เมื่อแก้ไฟล์ ให้เปลี่ยน ?v= ที่นี่ และ VERSION ใน sw.js ให้ตรงกัน -->
-  <script src="config.js?v=2.7.0"></script>
-  <script src="mock-api.js?v=2.7.0"></script>
-  <script src="app.js?v=2.7.0"></script>
+  <script src="config.js?v=2.8.0"></script>
+  <script src="plan.js?v=2.8.0"></script>
+  <script src="mock-api.js?v=2.8.0"></script>
+  <script src="app.js?v=2.8.0"></script>
 </body>
 </html>

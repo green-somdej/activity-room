@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.7.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.8.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -55,7 +55,13 @@
     trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13a1.5 1.5 0 0 0 1.5 1.4h7A1.5 1.5 0 0 0 17 20l1-13"/><path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>',
     file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
     scan: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M4 12h16"/>',
-    star2: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'
+    star2: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
+    broom: '<path d="M14.5 3.5 9 9"/><path d="M6.5 8.5 15.5 17.5"/><path d="M6.5 8.5 3 12c2 3.5 5.5 7 9 9l3.5-3.5"/><path d="M7 15.5 5 17.5M10 18l-1.5 1.5"/>',
+    calYear: '<rect x="3" y="4.5" width="18" height="17" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M7.5 13h2M11 13h2M14.5 13h2M7.5 17h2M11 17h2"/>',
+    camera: '<path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h2l1.5-2h6l1.5 2h2A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.5"/>',
+    sprout: '<path d="M12 21v-9"/><path d="M12 12C12 8 9 5 4 5c0 4 3 7 8 7z"/><path d="M12 14c0-3.5 2.5-6 7-6 0 3.5-2.5 6-7 6z"/>',
+    tree: '<path d="M12 22v-6"/><path d="M12 2 5 11h3l-4 5h16l-4-5h3z"/>',
+    panelL: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/><path d="m15 10-2 2 2 2"/>'
   };
   const ic = (name, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
@@ -140,7 +146,7 @@
   /** แถบแจ้งเตือนทุกหน้า สำหรับบัญชีที่ยังรออนุมัติ */
   function renderPendingBar() {
     let bar = document.getElementById('pending-bar');
-    if (!bar) { bar = document.createElement('div'); bar.id = 'pending-bar'; view.parentNode.insertBefore(bar, view); }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'pending-bar'; const sh = document.getElementById('shell') || view; sh.parentNode.insertBefore(bar, sh); }
     bar.innerHTML = isPendingUser() && state.route !== 'login' ? `<div class="tip warn pending-bar">${ic('clock')}<div>
       <b>บัญชีของคุณรอผู้ดูแลระบบอนุมัติ (ลงทะเบียนครั้งแรก)</b> — ลงทะเบียนกิจกรรมได้ตามปกติ แต่การลงทะเบียนจะยืนยันเมื่อได้รับอนุมัติแล้ว
       ${state.user.email ? `ระบบจะแจ้งผลไปที่ <b>${esc(state.user.email)}</b>` : 'หากรอนานกรุณาติดต่อผู้ดูแลระบบ'}</div></div>` : '';
@@ -221,16 +227,27 @@
     LS.del('gs_token'); LS.del('gs_user');
   }
 
+  // โหลดซ้ำพร้อมกัน (หน้าหลัก + แถบตารางปีด้านซ้าย) → ใช้คำขอเดียวกัน ไม่ยิง API ซ้ำ
+  const inflight = {};
+  const once = (key, fn) => inflight[key] || (inflight[key] = fn().finally(() => { delete inflight[key]; }));
   async function loadActs(force) {
     if (state.acts && !force) return state.acts;
-    state.acts = await api('activities');
-    return state.acts;
+    const tok = state.token;
+    return once('acts' + (force ? 'F' : ''), async () => {
+      const r = await api('activities');
+      if (state.token === tok) state.acts = r;   // ไม่เขียนทับถ้าเข้า/ออกจากระบบระหว่างโหลด
+      return r;
+    });
   }
   async function loadHistory(force) {
     if (!state.token) return null;
     if (state.history && !force) return state.history;
-    state.history = await api('history');
-    return state.history;
+    const tok = state.token;
+    return once('hist' + (force ? 'F' : ''), async () => {
+      const r = await api('history');
+      if (state.token === tok) state.history = r;
+      return r;
+    });
   }
   async function loadDepts() {
     if (state.depts && state.depts.length) return state.depts;
@@ -244,6 +261,7 @@
       if (i >= 0) state.acts[i] = a; else state.acts.push(a);
     }
     if (state.current && state.current.id === a.id) state.current = a;
+    drawSidebar();
   }
 
   /* ============================ ROUTER ============================ */
@@ -259,6 +277,7 @@
     if (name === 'login' && state.token) { go('home'); return; }
     state.route = name;
     renderChrome();
+    renderSidebar();
     closeModal();
     view.classList.remove('view-enter'); void view.offsetWidth; view.classList.add('view-enter');
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
@@ -270,6 +289,7 @@
   /* ============================ CHROME ============================ */
   const NAV_BASE = [
     { id: 'home', label: 'หน้าแรก', icon: 'home' },
+    { id: 'calendar', label: 'ตารางปี', icon: 'calYear' },
     { id: 'activities', label: 'กิจกรรม', icon: 'calendar' },
     { id: 'gallery', label: 'ผลงาน', icon: 'image' },
     { id: 'history', label: 'ประวัติของฉัน', short: 'ประวัติ', icon: 'history' },
@@ -280,7 +300,7 @@
     renderPendingBar();
     const active = state.route === 'act' ? 'activities' : state.route;
     const NAV = state.user && state.user.isAdmin
-      ? NAV_BASE.slice(0, 4).concat([{ id: 'admin', label: 'ผู้ดูแล', icon: 'shield' }], NAV_BASE.slice(4)) : NAV_BASE;
+      ? NAV_BASE.slice(0, 5).concat([{ id: 'admin', label: 'ผู้ดูแล', icon: 'shield' }], NAV_BASE.slice(5)) : NAV_BASE;
     const links = NAV.map((n) => `<a href="#/${n.id}" class="${active === n.id ? 'active' : ''}">${ic(n.icon)}<span>${n.label}</span></a>`).join('');
     document.getElementById('topnav').innerHTML = links;
     document.getElementById('tabbar').innerHTML = NAV.map((n) =>
@@ -429,6 +449,7 @@
         </div>
         <div class="hero-actions">
           <a class="btn btn-white" href="#/activities">${ic('calendar')} ดูกิจกรรมทั้งหมด</a>
+          <a class="btn btn-glass" href="#/calendar">${ic('calYear')} ตารางกิจกรรมทั้งปี</a>
           <a class="btn btn-glass" href="#/history">${ic('history')} ประวัติของฉัน</a>
         </div>
       </section>` : `
@@ -441,7 +462,7 @@
         <div class="hero-actions">
           <a class="btn btn-white btn-lg" href="#/login">${ic('user')} เข้าสู่ระบบ</a>
           <a class="btn btn-white btn-lg" href="#/login/signup">${ic('users')} สมัครใช้งาน (พนักงาน / บุคคลภายนอก)</a>
-          <a class="btn btn-glass btn-lg" href="#/activities">${ic('calendar')} ดูกิจกรรม</a>
+          <a class="btn btn-glass btn-lg" href="#/calendar">${ic('calYear')} ตารางกิจกรรมทั้งปี</a>
         </div>
       </section>
       <section class="section">
@@ -456,6 +477,7 @@
 
     view.innerHTML = `${hero}
       <section class="section" id="my-upcoming"></section>
+      <section class="section only-narrow" id="home-plan">${homePlanHtml()}</section>
       <section class="section">
         <div class="section-head"><div><h2>เปิดรับลงทะเบียนตอนนี้</h2><p>กิจกรรมที่กำลังจะจัดขึ้น</p></div>
           <a class="link-more" href="#/activities">ทั้งหมด ${ic('chevR', 'ic-sm')}</a></div>
@@ -478,6 +500,8 @@
 
     const acts = await loadActs();
     if (state.route !== 'home') return;
+    const hp = document.getElementById('home-plan');
+    if (hp) hp.innerHTML = homePlanHtml();
     const mine = acts.filter((a) => a.myReg && !a.isPast);
     const upEl = document.getElementById('my-upcoming');
     if (mine.length) {
@@ -1694,40 +1718,49 @@
         <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="closeModal">ยกเลิก</button>
           <button class="btn btn-primary">${ic('arrowDown')} อัปโหลด ${files.length} ภาพ</button></div>
       </form>`, 'wide');
+    const done = new Set();   // ภาพที่อัปโหลดสำเร็จแล้ว — กดอัปโหลดอีกครั้งจะส่งเฉพาะภาพที่เหลือ (ไม่ซ้ำ)
+    const submitBtn = () => document.querySelector('#ph-form button:not([type="button"])');
     bindForm('ph-form', 'ph-err', async (f) => {
       const meta = {
         caption: f.caption.value.trim(), criteria: f.criteria.value.trim(), isPublic: f.isPublic.checked,
         tags: Array.from(f.querySelectorAll('input[name="tag"]:checked')).map((x) => x.value)
       };
       ph.busy = true;
-      let ok = 0; const errs = [];
+      let ok = 0; let stop = null; const errs = [];
       const mark = (i, cls, text) => {
         const el = document.getElementById('phq-' + i);
         if (el) { el.className = 'ph-prev-item ' + cls; el.querySelector('.ph-st').innerHTML = text; }
       };
+      const todo = files.map((_, i) => i).filter((i) => !done.has(i));
+      todo.forEach((i) => mark(i, '', ''));
       let next = 0;
       const worker = async () => {
-        while (next < files.length) {
-          const i = next++;
+        while (next < todo.length && !stop) {
+          const i = todo[next++];
           mark(i, 'busy', '<span class="spinner" style="width:18px;height:18px"></span>');
           try {
             const img = await prepPhoto(files[i]);
             const p = await api('adminPhotoUpload', Object.assign({ activityId: a.id, fileName: files[i].name }, meta, img));
             ph.thumbs[p.id] = img.thumb;
             if (ph.act === a.id) ph.list.push(p);
-            ok++; mark(i, 'done', ic('check'));
+            done.add(i); ok++; mark(i, 'done', ic('check'));
           } catch (e) {
-            errs.push(`${files[i].name}: ${e.message}`); mark(i, 'fail', ic('alert'));
+            // ปัญหาที่ระบบ (สิทธิ์ Drive / ไม่มีสิทธิ์ผู้ดูแล / หลุดการเข้าสู่ระบบ) → ทุกภาพจะล้มเหมือนกัน หยุดเลย
+            if (['DRIVE_AUTH', 'FORBIDDEN', 'AUTH'].includes(e.code)) { stop = e; mark(i, '', ''); }
+            else { errs.push(`${files[i].name}: ${e.message}`); mark(i, 'fail', ic('alert')); }
           }
         }
       };
       try { await Promise.all([worker(), worker()]); } finally { ph.busy = false; }
-      urls.forEach((u) => URL.revokeObjectURL(u));
       ph.gallery = null; adm.data = null;
       drawPhotoSection();
-      if (errs.length) throw new Error(`อัปโหลดสำเร็จ ${ok} ภาพ · ไม่สำเร็จ ${errs.length} ภาพ — ${errs.slice(0, 3).join(' · ')}`);
+      const left = files.length - done.size;
+      const retry = () => setTimeout(() => { const b = submitBtn(); if (b) b.innerHTML = `${ic('arrowDown')} อัปโหลดอีกครั้ง (${left} ภาพที่เหลือ)`; }, 0);
+      if (stop) { retry(); throw new Error(`${ok ? `อัปโหลดแล้ว ${ok} ภาพ · ` : ''}หยุดอัปโหลด: ${stop.message}`); }
+      if (errs.length) { retry(); throw new Error(`อัปโหลดสำเร็จ ${ok} ภาพ · ไม่สำเร็จ ${errs.length} ภาพ — ${errs.slice(0, 3).join(' · ')}`); }
+      urls.forEach((u) => URL.revokeObjectURL(u));
       closeModal();
-      toast(`อัปโหลด ${ok} ภาพแล้ว${meta.isPublic ? ' (เผยแพร่ได้)' : ''}`, 'ok');
+      toast(`อัปโหลด ${done.size} ภาพแล้ว${meta.isPublic ? ' (เผยแพร่ได้)' : ''}`, 'ok');
     });
   }
 
@@ -1811,7 +1844,12 @@
       <div class="lb-cap">
         <div>${p.caption ? `<b>${esc(p.caption)}</b>` : ''}<span>${p.actName ? esc(p.actName) + ' · ' : ''}${p.actDate ? fmtD(p.actDate) + ' · ' : ''}${idx + 1} / ${list.length}</span></div>
         ${(p.tags || []).length ? `<div class="lb-tags">${p.tags.map((t) => `<span class="pill pill-glass">${esc(t)}</span>`).join('')}</div>` : ''}
-      </div></div>`);
+      </div>
+      ${list.length > 1 && list.length <= 40 ? `<div class="lb-strip">${list.map((q, k) => `<button class="lb-th${k === idx ? ' on' : ''}" data-action="lbGo" data-i="${k}" aria-label="ภาพที่ ${k + 1}"><img data-ph="${esc(q.id)}" alt=""></button>`).join('')}</div>` : ''}
+      </div>`);
+    fillThumbs();
+    const on = document.querySelector('.lb-th.on');
+    if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
     loadFull(p.id).then((url) => {
       const el = document.getElementById('lb-img');
       if (el && ph.lb && ph.lb.list[ph.lb.idx].id === p.id) el.src = url;
@@ -1826,9 +1864,11 @@
   /* ---------- #/gallery — ผลงานของเรา (สาธารณะ) ---------- */
   async function loadGallery(force) {
     if (ph.gallery && !force && Date.now() - ph.galleryAt < 120000) return ph.gallery;
-    ph.gallery = await api('gallery', { token: '' });
-    ph.galleryAt = Date.now();
-    return ph.gallery;
+    return once('gallery', async () => {
+      ph.gallery = await api('gallery', { token: '' });
+      ph.galleryAt = Date.now();
+      return ph.gallery;
+    });
   }
   const monthKey = (d) => (d || '').slice(0, 7);
   const monthLabel = (k) => { const [y, m] = k.split('-').map(Number); return `${MON_FULL[m - 1]} ${y + 543}`; };
@@ -1884,7 +1924,6 @@
       const head = m && m !== last ? `<h2 class="gal-month">${monthLabel(m)}</h2>` : '';
       last = m;
       const t = typeInfo(a.type); const d = parseD(a.date);
-      const shown = a.photos.slice(0, 5); const more = a.photos.length - shown.length;
       return `${head}<article class="gal-act">
         <div class="gal-head">
           <div class="tl-date ${t.cls}"><b>${d ? d.getDate() : '-'}</b><span>${d ? MON[d.getMonth()] + ' ' + String(d.getFullYear() + 543).slice(2) : ''}</span></div>
@@ -1893,14 +1932,10 @@
               ${a.location ? ` · ${ic('pin', 'ic-sm')}<span>${esc(a.location)}</span>` : ''}
               ${a.participants ? ` · ${ic('users', 'ic-sm')}<span>ผู้เข้าร่วม ${a.participants} คน</span>` : ''}</div></div>
         </div>
-        <div class="gal-mosaic n${shown.length}">${shown.map((p, i) => `
-          <button class="gal-ph" data-action="galView" data-act="${esc(a.id)}" data-i="${i}" aria-label="ดูภาพ ${i + 1}">
-            <img data-ph="${esc(p.id)}" alt="${esc(p.caption || a.name)}">
-            ${i === shown.length - 1 && more > 0 ? `<span class="gal-more">+${more}</span>` : ''}
-          </button>`).join('')}</div>
-        ${a.photos[0] && a.photos[0].caption ? `<p class="gal-cap">${esc(a.photos[0].caption)}</p>` : ''}
+        ${carouselHtml('g-' + a.id, galleryPhotos(a.id), a.name)}
       </article>`;
     }).join('');
+    initCarousels(el);
     fillThumbs();
   }
 
@@ -1926,12 +1961,437 @@
     }).catch(() => { const box = document.getElementById('home-gallery'); if (box) box.remove(); });
   }
 
+  /* ======================= ตารางกิจกรรมประจำปี (v2.8) =======================
+   * รวม 3 แหล่ง: แผนประจำปี (plan.js) + กิจกรรมที่เปิดลงทะเบียนในระบบ (จับคู่ด้วยวันที่) + ภาพผลงานของกิจกรรมที่จัดไปแล้ว
+   * ผู้ที่ยังไม่เข้าสู่ระบบเห็นตารางทั้งปี · เข้าสู่ระบบแล้วกด "จองเข้าร่วม" ได้ทันที */
+  const PLAN = Object.assign({ fiscalYear: 0, title: 'ตารางกิจกรรมประจำปี', organizer: '', note: '', items: [] }, window.ANNUAL_PLAN || {});
+  const FY = (() => {
+    const now = new Date();
+    const be = Number(PLAN.fiscalYear) || (now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear()) + 543;
+    const ce = be - 543;
+    return { be, start: `${ce - 1}-10-01`, end: `${ce}-09-30`,
+      months: Array.from({ length: 12 }, (_, i) => `${i < 3 ? ce - 1 : ce}-${pad(((9 + i) % 12) + 1)}`) };
+  })();
+  const inFY = (d) => !!d && d >= FY.start && d <= FY.end;
+  const SB_KEY = 'gs_sb_hide';
+  const NO_SB = { login: 1, checkin: 1, admin: 1, calendar: 1, privacy: 1 };
+  const LEVELS = [
+    { n: 0, name: 'เริ่มต้นการเดินทาง', icon: 'sprout' },
+    { n: 1, name: 'ต้นกล้าสีเขียว', icon: 'sprout' },
+    { n: 3, name: 'ต้นไม้ใหญ่', icon: 'tree' },
+    { n: 6, name: 'ผู้พิทักษ์สิ่งแวดล้อม', icon: 'leaf' },
+    { n: 10, name: 'ฮีโร่โลกสีเขียว', icon: 'award' }
+  ];
+  const cars = {};   // รายการภาพของแต่ละสไลด์ (ใช้เปิดภาพใหญ่)
+
+  const actDates = (a) => (a.slots && a.slots.length ? a.slots.map((s) => s.date) : [a.date]).filter(Boolean);
+  const timeRange = (e) => (e.start ? `${e.start.replace(':', '.')}${e.end ? '–' + e.end.replace(':', '.') : ''} น.` : '');
+  const addMin = (t, m) => { const [h, mm] = t.split(':').map(Number); const x = Math.min(23 * 60 + 59, h * 60 + mm + m); return `${pad(Math.floor(x / 60))}:${pad(x % 60)}`; };
+  const entryHref = (e) => (e.act ? '#/act/' + encodeURIComponent(e.act.id) : '#/calendar/' + encodeURIComponent(e.key));
+  const entryIcon = (e) => (e.icon && ICONS[e.icon] ? e.icon : typeInfo(e.type).icon);
+  const calUrl = (key) => `${location.origin}${location.pathname}#/calendar${key ? '/' + encodeURIComponent(key) : ''}`;
+  const daysText = (d) => { const n = daysUntil(d); return n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน`; };
+
+  function planEntries() {
+    const acts = (state.acts || []).filter((a) => actDates(a).some(inFY));
+    const gal = ((ph.gallery && ph.gallery.activities) || []).filter((g) => inFY(g.date));
+    const hist = (state.history && state.history.items) || [];
+    const usedA = new Set(); const usedG = new Set();
+    const pick = (list, used, test) => { const x = list.find((o) => !used.has(o.id) && test(o)); if (x) used.add(x.id); return x || null; };
+    const out = (PLAN.items || []).map((p, i) => ({
+      key: 'p' + (i + 1), plan: p, date: p.date, name: p.name, start: p.start || '', end: p.end || '', location: p.location || '',
+      type: p.type || 'กิจกรรมสิ่งแวดล้อม', icon: p.icon, description: p.description || '',
+      act: pick(acts, usedA, (a) => actDates(a).includes(p.date)),
+      gal: pick(gal, usedG, (g) => g.date === p.date || (g.date <= p.date && (g.lastDate || g.date) >= p.date))
+    }));
+    // กิจกรรมในระบบ/ผลงานที่ไม่อยู่ในแผน (ภายในปีงบเดียวกัน) แสดงต่อท้ายเป็น "กิจกรรมเพิ่มเติม"
+    acts.forEach((a) => {
+      if (usedA.has(a.id)) return;
+      usedA.add(a.id);
+      out.push({ key: 'a-' + a.id, extra: true, date: actDates(a).find(inFY), name: a.name, start: '', end: '', location: a.location || '', type: a.type, description: '',
+        act: a, gal: pick(gal, usedG, (g) => g.id === a.id) });
+    });
+    gal.forEach((g) => {
+      if (usedG.has(g.id)) return;
+      out.push({ key: 'g-' + g.id, extra: true, date: g.date, name: g.name, start: '', end: '', location: g.location || '', type: g.type, description: '', act: null, gal: g });
+    });
+    const today = todayStr();
+    out.forEach((e) => {
+      if (e.act) {
+        e.name = e.act.name || e.name;
+        e.location = e.act.location || e.location;
+        e.type = e.act.type || e.type;
+        const s = (e.act.slots || []).find((x) => x.date === e.date && x.start);
+        if (s) { e.start = s.start; e.end = s.end; }
+      }
+      e.h = hist.find((i) => (e.act && i.activityId === e.act.id) || (e.gal && i.activityId === e.gal.id)) ||
+        hist.find((i) => i.date === e.date && i.status === 'attended') || null;
+      e.past = e.act ? !!e.act.isPast : e.date < today;
+    });
+    return out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+  }
+
+  function entryStatus(e) {
+    const a = e.act;
+    if (e.h && e.h.status === 'attended') return { k: 'attended', label: 'คุณเข้าร่วมแล้ว', pill: 'pill-ok', icon: 'award' };
+    if (a && a.myReg && !e.past) {
+      return a.myReg.pendingApproval ? { k: 'mine', label: 'จองแล้ว · รออนุมัติ', pill: 'pill-warn', icon: 'clock' }
+        : { k: 'mine', label: 'คุณจองแล้ว', pill: 'pill-ok', icon: 'check' };
+    }
+    if (e.past) return { k: 'done', label: e.gal ? 'จัดไปแล้ว · มีภาพ' : 'จัดไปแล้ว', pill: 'pill-soft', icon: e.gal ? 'camera' : 'check' };
+    if (a && a.canRegister) {
+      return (a.slots || []).some((s) => !s.past && !s.full) ? { k: 'open', label: 'เปิดจองแล้ว', pill: 'pill-ok', icon: 'zap' }
+        : { k: 'closed', label: 'ที่นั่งเต็มแล้ว', pill: 'pill-bad', icon: 'users' };
+    }
+    if (a && a.regStatus === 'not_yet') return { k: 'soon', label: `เปิดจอง ${fmtD(a.regStart)}`, pill: 'pill-warn', icon: 'clock' };
+    if (a && a.regStatus === 'closed') return { k: 'closed', label: 'ปิดรับจองแล้ว', pill: 'pill-bad', icon: 'lock' };
+    if (a) return { k: 'closed', label: 'ไม่เปิดรับกลุ่มของคุณ', pill: 'pill-soft', icon: 'lock' };
+    return { k: 'planned', label: 'เปิดจองเร็วๆ นี้', pill: 'pill-info', icon: 'calendar' };
+  }
+
+  function planStats(list) {
+    const done = list.filter((e) => e.past).length;
+    const attended = state.history ? state.history.items.filter((i) => i.status === 'attended' && inFY(i.date)).length : null;
+    const booked = list.filter((e) => e.act && e.act.myReg && !e.past).length;
+    return { total: list.length, done, left: list.length - done, attended, booked };
+  }
+  function levelOf(n) {
+    let i = 0;
+    LEVELS.forEach((l, k) => { if (n >= l.n) i = k; });
+    const cur = LEVELS[i]; const next = LEVELS[i + 1] || null;
+    return { cur, next, pct: next ? Math.round((n - cur.n) / (next.n - cur.n) * 100) : 100 };
+  }
+
+  /** ปุ่มของแต่ละรายการ (sb = แบบย่อในแถบด้านซ้าย) */
+  function entryActionsHtml(e, s, sb) {
+    const b = sb ? 'btn-sm btn-block' : 'btn-sm';
+    const out = [];
+    if (s.k === 'mine') out.push(`<a class="btn btn-ghost ${b}" href="${entryHref(e)}">${ic('check', 'ic-sm')} จองแล้ว · ดูรายละเอียด</a>`);
+    else if (!e.past && !state.user && s.k !== 'closed') out.push(`<button class="btn btn-primary ${b}" data-action="calBook" data-key="${esc(e.key)}">${ic('user', 'ic-sm')} เข้าสู่ระบบเพื่อจอง</button>`);
+    else if (s.k === 'open') out.push(`<button class="btn btn-primary ${b}" data-action="calBook" data-key="${esc(e.key)}">${ic('zap', 'ic-sm')} จองเข้าร่วม</button>`);
+    if (sb) {
+      if (e.past && e.gal) out.push(`<button class="btn btn-ghost ${b}" data-action="carOpen" data-key="${esc(e.key)}">${ic('camera', 'ic-sm')} ดูภาพกิจกรรม (${e.gal.photos.length})</button>`);
+      return out.join('');
+    }
+    if (e.act && !e.past && s.k !== 'mine') out.push(`<a class="btn btn-ghost btn-sm" href="${entryHref(e)}">${ic('info', 'ic-sm')} รายละเอียด / รอบเวลา</a>`);
+    if (!e.past) {
+      out.push(`<button class="btn btn-ghost btn-sm" data-action="calIcs" data-key="${esc(e.key)}">${ic('plusCal', 'ic-sm')} บันทึกลงปฏิทิน</button>`);
+      out.push(`<button class="btn btn-ghost btn-sm" data-action="calShare" data-key="${esc(e.key)}">${ic('share', 'ic-sm')} ชวนเพื่อน</button>`);
+    }
+    if (!e.past && !e.act && e.plan && state.user && state.user.isAdmin) {
+      out.push(`<button class="btn btn-ghost btn-sm btn-vis" data-action="calCreate" data-key="${esc(e.key)}">${ic('plus', 'ic-sm')} สร้างในระบบเพื่อเปิดจอง</button>`);
+    }
+    return out.join('');
+  }
+
+  /* ---------- แถบด้านซ้าย: ตารางกิจกรรมประจำปี ---------- */
+  function renderSidebar() {
+    document.body.classList.toggle('sb-off', !!NO_SB[state.route]);
+    document.body.classList.toggle('sb-hidden', LS.get(SB_KEY) === 1);
+    drawSidebar();
+    if (NO_SB[state.route]) return;
+    const jobs = [loadActs().catch(() => null), loadGallery().catch(() => null)];
+    if (state.token) jobs.push(loadHistory().catch(() => null));
+    Promise.all(jobs).then(() => drawSidebar());
+  }
+
+  function drawSidebar() {
+    const sb = document.getElementById('sidebar');
+    const tab = document.getElementById('sb-tab');
+    if (tab && !tab.innerHTML) tab.innerHTML = `${ic('calYear')}<span>ตารางปี</span>`;
+    if (!sb || NO_SB[state.route]) return;
+    const list = planEntries();
+    const st = planStats(list);
+    const next = list.find((e) => !e.past);
+    const pct = st.total ? Math.round(st.done / st.total * 100) : 0;
+    let month = '';
+    const items = list.map((e) => {
+      const m = e.date.slice(0, 7);
+      const head = m !== month ? `<li class="sb-month">${MON_FULL[Number(m.slice(5)) - 1]} ${Number(m.slice(0, 4)) + 543}</li>` : '';
+      month = m;
+      const s = entryStatus(e); const d = parseD(e.date); const t = typeInfo(e.type);
+      return `${head}<li><a class="sb-item is-${s.k}${e === next ? ' is-next' : ''}" href="${entryHref(e)}" title="${esc(e.name)} — ${esc(s.label)}">
+        <span class="sb-date ${t.cls}"><b>${d.getDate()}</b><small>${MON[d.getMonth()]}</small></span>
+        <span class="sb-txt"><b>${esc(e.name)}</b><small>${e.start ? timeRange(e) + ' · ' : ''}${esc(e.location)}</small></span>
+        <span class="sb-st st-${s.k}">${ic(s.icon, 'ic-sm')}</span></a></li>`;
+    }).join('');
+    let me = '';
+    if (state.user && st.attended != null) {
+      const lv = levelOf(st.attended);
+      me = `<a class="sb-me" href="#/calendar">${ic(lv.cur.icon)}<span><small>ระดับของคุณปีนี้</small><b>${esc(lv.cur.name)}</b>
+        <i class="sb-me-bar"><i style="width:${lv.pct}%"></i></i><small>${lv.next ? `ร่วมแล้ว ${st.attended} · อีก ${lv.next.n - st.attended} กิจกรรมเป็น "${esc(lv.next.name)}"` : `ร่วมแล้ว ${st.attended} กิจกรรม สุดยอด!`}</small></span></a>`;
+    } else if (!state.user) {
+      me = `<a class="sb-me sb-me-guest" href="#/login">${ic('sprout')}<span><b>เข้าสู่ระบบเพื่อจองเข้าร่วม</b><small>สะสมระดับ ต้นกล้า → ฮีโร่โลกสีเขียว</small></span>${ic('chevR', 'ic-sm')}</a>`;
+    }
+    const nextHtml = next ? (() => {
+      const s = entryStatus(next); const n = daysUntil(next.date);
+      return `<div class="sb-next">
+        <div class="sb-next-top"><span class="sb-kicker">${ic('star2', 'ic-sm')} กิจกรรมถัดไป</span>
+          <span class="sb-count"><b>${n <= 1 ? (n === 0 ? 'วันนี้' : 'พรุ่งนี้') : n}</b>${n > 1 ? '<small>วัน</small>' : ''}</span></div>
+        <a class="sb-next-name" href="${entryHref(next)}">${esc(next.name)}</a>
+        <div class="sb-next-meta">${ic('calendar', 'ic-sm')}<span>${fmtDShort(next.date)}${next.start ? ' · ' + timeRange(next) : ''}</span></div>
+        ${next.location ? `<div class="sb-next-meta">${ic('pin', 'ic-sm')}<span>${esc(next.location)}</span></div>` : ''}
+        <div class="sb-next-act">${entryActionsHtml(next, s, true) || `<span class="pill ${s.pill}">${ic(s.icon, 'ic-sm')} ${esc(s.label)}</span>`}</div>
+      </div>`;
+    })() : '';
+    const html = `
+      <div class="sb-card">
+        <div class="sb-head">
+          <span class="sb-ic">${ic('calYear')}</span>
+          <div><b>ตารางกิจกรรมประจำปี</b><small>ปีงบประมาณ ${FY.be}</small></div>
+          <button class="icon-btn sb-hide" data-action="sbToggle" title="ซ่อนแถบตารางปี" aria-label="ซ่อนแถบตารางปี">${ic('panelL', 'ic-sm')}</button>
+        </div>
+        <div class="sb-prog"><div><b>${st.done}</b>/${st.total} กิจกรรมจัดไปแล้ว</div><span class="sb-track"><i style="width:${pct}%"></i></span></div>
+        ${nextHtml}
+        ${me}
+        <ol class="sb-list">${items || '<li class="muted" style="padding:10px">ยังไม่มีแผนกิจกรรม</li>'}</ol>
+        <div class="sb-foot">
+          <a class="btn btn-ghost btn-sm" href="#/calendar">${ic('calYear', 'ic-sm')} ดูตารางเต็ม</a>
+          <button class="btn btn-ghost btn-sm" data-action="calIcsAll" title="ดาวน์โหลดไฟล์ .ics เพิ่มทุกกิจกรรมลงปฏิทินในมือถือ/Outlook/Google">${ic('plusCal', 'ic-sm')} ลงปฏิทินทั้งปี</button>
+        </div>
+      </div>`;
+    if (sb.dataset.html === html) return;      // ไม่มีอะไรเปลี่ยน — ไม่วาดใหม่ (รายการไม่กระโดด)
+    const listEl = sb.querySelector('.sb-list');
+    const keep = listEl ? listEl.scrollTop : null;
+    sb.innerHTML = html; sb.dataset.html = html;
+    const nl = sb.querySelector('.sb-list');
+    if (nl) {
+      if (keep != null) nl.scrollTop = keep;
+      else { const n = nl.querySelector('.is-next'); if (n) nl.scrollTop = Math.max(0, n.parentElement.offsetTop - nl.offsetTop - 60); }
+    }
+  }
+
+  /** หน้าแรกบนจอแคบ (ไม่มีแถบด้านซ้าย): แถบตารางปีแบบเลื่อนแนวนอน */
+  function homePlanHtml() {
+    const list = planEntries();
+    if (!list.length) return '';
+    const st = planStats(list);
+    const next = list.find((e) => !e.past);
+    const from = Math.max(0, (next ? list.indexOf(next) : list.length) - 1);
+    return `<div class="section-head"><div><h2>ตารางกิจกรรมประจำปี ${FY.be}</h2>
+        <p>จัดไปแล้ว ${st.done}/${st.total} กิจกรรม${next ? ` · ถัดไป${daysText(next.date)}` : ''}</p></div>
+        <a class="link-more" href="#/calendar">ดูทั้งปี ${ic('chevR', 'ic-sm')}</a></div>
+      <div class="plan-strip">${list.slice(from, from + 8).map((e) => {
+        const s = entryStatus(e); const d = parseD(e.date); const t = typeInfo(e.type);
+        return `<a class="ps-item is-${s.k}${e === next ? ' is-next' : ''}" href="${entryHref(e)}">
+          <span class="sb-date ${t.cls}"><b>${d.getDate()}</b><small>${MON[d.getMonth()]}</small></span>
+          <span class="sb-txt"><b>${esc(e.name)}</b><small>${e.start ? timeRange(e) + ' · ' : ''}${esc(e.location)}</small>
+            <span class="pill ${s.pill}">${ic(s.icon, 'ic-sm')} ${e === next ? daysText(e.date) : esc(s.label)}</span></span></a>`;
+      }).join('')}</div>`;
+  }
+
+  /* ---------- #/calendar — ตารางกิจกรรมทั้งปี (สาธารณะ) ---------- */
+  async function renderCalendar(arg) {
+    drawCalendar(arg);
+    const jobs = [loadActs().catch(() => null), loadGallery().catch(() => null)];
+    if (state.token) jobs.push(loadHistory().catch(() => null));
+    await Promise.all(jobs);
+    if (state.route !== 'calendar') return;
+    drawCalendar(arg);
+  }
+
+  function calItemHtml(e, next) {
+    const s = entryStatus(e); const d = parseD(e.date); const t = typeInfo(e.type);
+    const photos = e.gal ? photosOf(e.gal) : [];
+    return `<article class="cal-item is-${s.k}${e === next ? ' is-next' : ''}" id="ce-${esc(e.key)}">
+      <div class="cal-date ${t.cls}">${ic(entryIcon(e), 'cal-bg')}<b>${d.getDate()}</b><span>${MON[d.getMonth()]} ${String(d.getFullYear() + 543).slice(2)}</span><small>${DOW[d.getDay()]}</small></div>
+      <div class="cal-body">
+        <div class="cal-top"><span class="pill ${s.pill}">${ic(s.icon, 'ic-sm')} ${esc(s.label)}</span>
+          ${e === next ? `<span class="pill pill-next">${ic('star2', 'ic-sm')} กิจกรรมถัดไป · ${daysText(e.date)}</span>` : ''}
+          ${e.extra ? '<span class="pill pill-soft">กิจกรรมเพิ่มเติม</span>' : ''}
+          ${e.act && !e.past ? audienceHtml(e.act) : ''}</div>
+        <h3>${esc(e.name)}</h3>
+        <div class="cal-meta"><span>${ic('calendar', 'ic-sm')} ${fmtDLong(e.date)}</span>
+          ${e.start ? `<span>${ic('clock', 'ic-sm')} ${timeRange(e)}</span>` : ''}
+          ${e.location ? `<span>${ic('pin', 'ic-sm')} ${esc(e.location)}</span>` : ''}
+          ${e.act && !e.past ? `<span>${ic('users', 'ic-sm')} ${seatsText(e.act)}</span>` : ''}
+          ${e.gal && e.gal.participants ? `<span>${ic('users', 'ic-sm')} ผู้เข้าร่วม ${e.gal.participants} คน</span>` : ''}</div>
+        ${e.description ? `<p class="cal-desc">${esc(e.description)}</p>` : ''}
+        ${(() => { const x = entryActionsHtml(e, s, false); return x ? `<div class="cal-actions">${x}</div>` : ''; })()}
+        ${photos.length ? carouselHtml('c-' + e.key, photos, e.name)
+          : e.past ? `<div class="cal-nophoto">${ic('camera', 'ic-sm')} ภาพบรรยากาศกิจกรรมจะเผยแพร่ที่นี่เร็วๆ นี้</div>` : ''}
+      </div>
+    </article>`;
+  }
+
+  function drawCalendar(focus) {
+    const list = planEntries();
+    const st = planStats(list);
+    const next = list.find((e) => !e.past);
+    const curM = todayStr().slice(0, 7);
+    const byMonth = {};
+    list.forEach((e) => { (byMonth[e.date.slice(0, 7)] = byMonth[e.date.slice(0, 7)] || []).push(e); });
+    const lv = state.user && st.attended != null ? levelOf(st.attended) : null;
+    const scrollY = window.scrollY;
+    view.innerHTML = `
+      <section class="hero cal-hero">
+        <svg class="hero-leaf" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1">${ICONS.leaf}</svg>
+        <span class="eyebrow">${ic('calYear', 'ic-sm')} ปีงบประมาณ ${FY.be} · ต.ค. ${FY.be - 1} – ก.ย. ${FY.be}</span>
+        <h1>${esc(PLAN.title)}</h1>
+        <p>${PLAN.organizer ? esc(PLAN.organizer) + ' · ' : ''}ร่วมกันทำให้โรงพยาบาลของเราสะอาดและเขียวขึ้นทุกเดือน
+          ${state.user ? '— แตะ <b>จองเข้าร่วม</b> เพื่อลงทะเบียนได้ทันที' : '— ดูตารางได้เลย แล้วเข้าสู่ระบบเพื่อจองเข้าร่วม'}</p>
+        <div class="hero-stats cal-stats">
+          <div class="hero-stat"><b>${st.total}</b><span>กิจกรรมทั้งปี</span></div>
+          <div class="hero-stat"><b>${st.done}</b><span>จัดไปแล้ว</span></div>
+          <div class="hero-stat"><b>${state.user ? (st.attended == null ? '–' : st.attended) : st.left}</b><span>${state.user ? 'คุณเข้าร่วมแล้ว' : 'รอคุณมาร่วม'}</span></div>
+        </div>
+        <div class="hero-actions">
+          ${next ? `<button class="btn btn-white" data-action="calJump" data-key="${esc(next.key)}">${ic('star2')} กิจกรรมถัดไป · ${daysText(next.date)}</button>` : ''}
+          <button class="btn btn-glass" data-action="calIcsAll">${ic('plusCal')} เพิ่มทั้งปีลงปฏิทิน</button>
+          ${state.user ? '' : `<a class="btn btn-glass" href="#/login">${ic('user')} เข้าสู่ระบบเพื่อจอง</a>`}
+        </div>
+      </section>
+      ${lv ? `<section class="cal-level card">
+          <span class="cl-ic">${ic(lv.cur.icon, 'ic-lg')}</span>
+          <div class="cl-main"><small>ระดับนักรักษ์โลกของคุณ ปี ${FY.be}</small><b>${esc(lv.cur.name)}</b>
+            <span class="cl-track"><i style="width:${lv.pct}%"></i></span>
+            <small>${lv.next ? `เข้าร่วมอีก <b>${lv.next.n - st.attended}</b> กิจกรรม เพื่อเลื่อนเป็น "${esc(lv.next.name)}"` : 'คุณคือแรงบันดาลใจของทุกคน ขอบคุณที่ร่วมทุกกิจกรรม!'}</small></div>
+          <div class="cl-nums"><div><b>${st.attended}</b><small>เข้าร่วมแล้ว</small></div><div><b>${st.booked}</b><small>จองไว้</small></div></div>
+        </section>`
+        : state.user ? '' : `<section class="cal-level card cal-guest">
+          <span class="cl-ic">${ic('sprout', 'ic-lg')}</span>
+          <div class="cl-main"><b>มาเป็นส่วนหนึ่งของโรงพยาบาลสีเขียว</b>
+            <small>เข้าสู่ระบบ (หรือสมัครใช้งาน) แล้วกดจองกิจกรรมได้ทันที ทุกครั้งที่เข้าร่วมจะสะสมระดับของคุณ</small>
+            <div class="cl-levels">${LEVELS.slice(1).map((l) => `<span class="pill pill-soft">${ic(l.icon, 'ic-sm')} ${esc(l.name)}</span>`).join(`${ic('chevR', 'ic-sm')}`)}</div></div>
+          <a class="btn btn-primary" href="#/login">${ic('user')} เข้าสู่ระบบ / สมัคร</a>
+        </section>`}
+      <nav class="cal-months" aria-label="เลือกเดือน">${FY.months.map((m) => {
+        const es = byMonth[m] || []; const mi = Number(m.slice(5)) - 1;
+        const allDone = es.length && es.every((e) => e.past);
+        return `<button class="cal-mchip${m === curM ? ' is-now' : ''}${es.length ? '' : ' is-empty'}${allDone ? ' is-done' : ''}" data-action="calMonth" data-v="${m}" ${es.length ? '' : 'disabled'}>
+          <b>${MON[mi]}</b><small>${es.length ? es.length + ' กิจกรรม' : '—'}</small>
+          <span class="cal-dots">${es.map((e) => `<i class="d-${entryStatus(e).k}"></i>`).join('')}</span></button>`;
+      }).join('')}</nav>
+      <div class="cal-legend">
+        <span><i class="d-open"></i> เปิดจองแล้ว</span><span><i class="d-planned"></i> เปิดจองเร็วๆ นี้</span>
+        <span><i class="d-mine"></i> คุณจอง/เข้าร่วมแล้ว</span><span><i class="d-done"></i> จัดไปแล้ว</span>
+      </div>
+      <div class="cal-list">${FY.months.filter((m) => byMonth[m]).map((m) => {
+        const mi = Number(m.slice(5)) - 1;
+        return `<section class="cal-month" id="cm-${m}"><h2 class="gal-month">${MON_FULL[mi]} ${Number(m.slice(0, 4)) + 543}${m === curM ? ' <span class="pill pill-info">เดือนนี้</span>' : ''}</h2>
+          ${byMonth[m].map((e) => calItemHtml(e, next)).join('')}</section>`;
+      }).join('') || emptyHtml('calendar', 'ยังไม่มีแผนกิจกรรม', 'ผู้ดูแลเพิ่มรายการได้ที่ไฟล์ docs/plan.js')}</div>
+      ${PLAN.note ? `<div class="tip" style="margin-top:20px">${ic('info')}<div>${esc(PLAN.note)}${PLAN.organizer ? ' · จัดโดย ' + esc(PLAN.organizer) : ''}</div></div>` : ''}
+      <div class="footer">Green Somdej · ตารางกิจกรรมสิ่งแวดล้อมประจำปี ${FY.be}</div>`;
+    initCarousels(view);
+    fillThumbs();
+    if (focus) {
+      const el = document.getElementById('ce-' + focus);
+      if (el) { setTimeout(() => { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); }, 60); }
+    } else if (scrollY) window.scrollTo(0, scrollY);   // วาดใหม่หลังโหลดข้อมูล — ไม่เด้งกลับขึ้นบน
+  }
+
+  async function calBook(el) {
+    const e = planEntries().find((x) => x.key === el.dataset.key);
+    if (!e) return;
+    if (!state.token) {
+      state.returnTo = e.act ? '#/act/' + encodeURIComponent(e.act.id) : '#/calendar/' + encodeURIComponent(e.key);
+      toast('กรุณาเข้าสู่ระบบก่อน แล้วระบบจะพากลับมาให้จองต่อ (ผู้ใช้ใหม่สมัครได้ที่หน้าเดียวกัน)');
+      go('login'); return;
+    }
+    const a = e.act;
+    if (!a) { go('calendar/' + encodeURIComponent(e.key)); return; }
+    const avail = (a.slots || []).filter((s) => !s.past && !s.full);
+    if (avail.length !== 1) { go('act/' + encodeURIComponent(a.id)); return; }   // หลายรอบ → ไปเลือกรอบในหน้ากิจกรรม
+    const html = el.innerHTML;
+    el.disabled = true; el.innerHTML = '<span class="spinner" style="width:16px;height:16px"></span> กำลังจอง…';
+    try {
+      const res = await api('register', { activityId: a.id, slotId: avail[0].id });
+      state.current = res.activity; state.history = null;
+      putAct(res.activity);
+      if (state.route === 'calendar') drawCalendar();
+      else if (state.route === 'home') { const hp = document.getElementById('home-plan'); if (hp) hp.innerHTML = homePlanHtml(); }
+      successModal(res.activity, slotOf(res.activity, avail[0].id), res.moved);
+      loadHistory().then(() => { drawSidebar(); if (state.route === 'calendar' && !document.querySelector('.modal')) drawCalendar(); }).catch(() => {});
+    } catch (err) {
+      toast(err.message, 'err');
+      if (document.body.contains(el)) { el.disabled = false; el.innerHTML = html; }
+    }
+  }
+
+  /* ---------- เพิ่มลงปฏิทิน (.ics) ---------- */
+  function icsEvent(e) {
+    const icsEsc = (v) => String(v || '').replace(/[\\;,]/g, (m) => '\\' + m).replace(/\n/g, '\\n');
+    const d = e.date.replace(/-/g, '');
+    const L = ['BEGIN:VEVENT', `UID:gs${FY.be}-${e.key}-${d}@green-somdej`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`];
+    if (e.start) {
+      L.push(`DTSTART:${d}T${e.start.replace(':', '')}00`, `DTEND:${d}T${(e.end || addMin(e.start, 90)).replace(':', '')}00`);
+    } else {
+      const nd = parseD(e.date); nd.setDate(nd.getDate() + 1);
+      L.push(`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${nd.getFullYear()}${pad(nd.getMonth() + 1)}${pad(nd.getDate())}`);
+    }
+    L.push(`SUMMARY:${icsEsc(e.name)}`, `LOCATION:${icsEsc(e.location)}`,
+      `DESCRIPTION:${icsEsc((e.description ? e.description + '\n' : '') + 'จองเข้าร่วม: ' + (e.act ? actUrl(e.act.id) : calUrl(e.key)))}`,
+      'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:พรุ่งนี้มีกิจกรรมสิ่งแวดล้อม', 'END:VALARM', 'END:VEVENT');
+    return L;
+  }
+  function saveIcs(list, name) {
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Green Somdej//Annual Plan//TH', 'CALSCALE:GREGORIAN',
+      `X-WR-CALNAME:${name.replace(/[,;]/g, ' ')}`].concat(...list.map(icsEvent), ['END:VCALENDAR']);
+    saveBlob(new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' }), `${safeFile(name)}.ics`);
+  }
+
+  /* ---------- สไลด์ภาพกิจกรรม (ปัดซ้าย-ขวา / ลูกศร / จุด / เล่นอัตโนมัติ) ---------- */
+  const photosOf = (g) => (g.photos || []).map((p) => Object.assign({ actName: g.name, actDate: g.date }, p));
+  function carouselHtml(id, photos, name) {
+    if (!photos.length) return '';
+    cars[id] = photos;
+    const n = photos.length;
+    return `<div class="car" data-car="${esc(id)}"${n > 1 ? ' data-auto="1"' : ''}>
+      <div class="car-track" tabindex="0" aria-label="ภาพกิจกรรม ${esc(name)} ${n} ภาพ — ปัดหรือกดลูกศรเพื่อเลื่อน">
+        ${photos.map((p, i) => `<button class="car-slide" data-action="carView" data-car="${esc(id)}" data-i="${i}" aria-label="ดูภาพที่ ${i + 1} แบบเต็มจอ">
+          <img data-ph="${esc(p.id)}" alt="${esc(p.caption || name)}">${p.caption ? `<span class="car-cap">${esc(p.caption)}</span>` : ''}</button>`).join('')}
+      </div>
+      <span class="car-badge">${ic('camera', 'ic-sm')} <b>1</b>/${n}</span>
+      ${n > 1 ? `<button class="car-nav prev" data-action="carNav" data-car="${esc(id)}" data-v="-1" aria-label="ภาพก่อนหน้า">${ic('chevL')}</button>
+        <button class="car-nav next" data-action="carNav" data-car="${esc(id)}" data-v="1" aria-label="ภาพถัดไป">${ic('chevR')}</button>
+        ${n <= 15 ? `<div class="car-dots">${photos.map((_, i) => `<button class="car-dot${i ? '' : ' on'}" data-action="carGo" data-car="${esc(id)}" data-i="${i}" aria-label="ภาพที่ ${i + 1}"></button>`).join('')}</div>` : ''}` : ''}
+    </div>`;
+  }
+  const carEl = (id) => Array.from(document.querySelectorAll('.car')).find((c) => c.dataset.car === id);
+  const carIdx = (car) => { const t = car.querySelector('.car-track'); return Math.round(t.scrollLeft / Math.max(1, t.clientWidth)); };
+  function carMark(car, i) {
+    car.querySelectorAll('.car-dot').forEach((d, k) => d.classList.toggle('on', k === i));
+    const b = car.querySelector('.car-badge b'); if (b) b.textContent = i + 1;
+  }
+  function carGo(car, i) {
+    const t = car.querySelector('.car-track'); const n = t.children.length;
+    i = (i + n) % n;
+    t.scrollTo({ left: i * t.clientWidth, behavior: 'smooth' });
+    carMark(car, i);
+  }
+  function initCarousels(root) {
+    root.querySelectorAll('.car:not([data-init])').forEach((car) => {
+      car.dataset.init = '1';
+      const t = car.querySelector('.car-track');
+      let tm = null;
+      t.addEventListener('scroll', () => { clearTimeout(tm); tm = setTimeout(() => carMark(car, carIdx(car)), 60); }, { passive: true });
+      const hold = () => { car.dataset.hold = Date.now(); };
+      t.addEventListener('touchstart', hold, { passive: true });
+      t.addEventListener('wheel', hold, { passive: true });
+      t.addEventListener('keydown', (ev) => {
+        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); hold(); carGo(car, carIdx(car) + (ev.key === 'ArrowLeft' ? -1 : 1)); }
+      });
+    });
+  }
+  // เล่นอัตโนมัติทุก 5 วินาที เฉพาะสไลด์ที่มองเห็นอยู่ · หยุดเมื่อเมาส์ชี้/ผู้ใช้เพิ่งปัด/เปิดหน้าต่างอื่น/ตั้งค่าลดการเคลื่อนไหว
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  setInterval(() => {
+    if (reduceMotion.matches || document.hidden || document.querySelector('.modal-back')) return;
+    document.querySelectorAll('.car[data-auto]').forEach((car) => {
+      if (car.matches(':hover') || car.contains(document.activeElement) || Date.now() - (Number(car.dataset.hold) || 0) < 12000) return;
+      const r = car.getBoundingClientRect();
+      if (!r.width || r.bottom < 60 || r.top > window.innerHeight - 60) return;
+      carGo(car, carIdx(car) + 1);
+    });
+  }, 5000);
+
   /* ---------- ฟอร์มเพิ่ม/แก้ไขกิจกรรม ---------- */
-  async function openActForm(id) {
+  async function openActForm(id, prefill) {
     let a = null;
     if (id) a = (state.adminActs || []).find((x) => x.id === id) || (adm.reg && adm.reg.activity.id === id ? adm.reg.activity : null);
     const types = (adm.data && adm.data.types) || ['อบรม', 'กิจกรรมรณรงค์', 'กิจกรรมสิ่งแวดล้อม', 'ประชุม/สัมมนา', 'อื่นๆ'];
-    const v = a || { name: '', type: types[0], location: '', description: '', activityDate: '', regStart: '', regEnd: '', requireCheckIn: true, slotsText: '', audience: ['staff'], isPublic: true };
+    const v = a || Object.assign({ name: '', type: types[0], location: '', description: '', activityDate: '', regStart: '', regEnd: '', requireCheckIn: true, slotsText: '', audience: ['staff'], isPublic: true }, prefill || {});
     const aud = v.audience && v.audience.length ? v.audience : ['staff'];
     openModal(`
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
@@ -2899,6 +3359,41 @@
     phDownload: (el) => downloadPhoto(el.dataset.id, adm.reg && adm.reg.activity.name),
     phGallery: () => openLightbox(ph.list.map((p) => Object.assign({ actName: adm.reg && adm.reg.activity.name }, p)), 0),
     lbNav: (el) => lbStep(Number(el.dataset.v)),
+    lbGo: (el) => { if (ph.lb) { ph.lb.idx = Number(el.dataset.i); drawLightbox(); } },
+    carView: (el) => { const list = cars[el.dataset.car]; if (list) openLightbox(list, Number(el.dataset.i)); },
+    carNav: (el) => { const c = carEl(el.dataset.car); if (c) { c.dataset.hold = Date.now(); carGo(c, carIdx(c) + Number(el.dataset.v)); } },
+    carGo: (el) => { const c = carEl(el.dataset.car); if (c) { c.dataset.hold = Date.now(); carGo(c, Number(el.dataset.i)); } },
+    carOpen: (el) => { const e = planEntries().find((x) => x.key === el.dataset.key); if (e && e.gal) openLightbox(photosOf(e.gal), 0); },
+    calBook: (el) => calBook(el),
+    calJump: (el) => { const t = document.getElementById('ce-' + el.dataset.key); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); } },
+    calMonth: (el) => { const t = document.getElementById('cm-' + el.dataset.v); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+    calIcs: (el) => { const e = planEntries().find((x) => x.key === el.dataset.key); if (e) { saveIcs([e], e.name); toast('ดาวน์โหลดไฟล์ปฏิทินแล้ว — เปิดไฟล์เพื่อเพิ่มลงปฏิทิน', 'ok'); } },
+    calIcsAll: () => {
+      const list = planEntries().filter((e) => !e.past);
+      if (!list.length) { toast('ไม่มีกิจกรรมที่กำลังจะมาถึง'); return; }
+      saveIcs(list, PLAN.title || 'ตารางกิจกรรมประจำปี');
+      toast(`ดาวน์โหลดปฏิทิน ${list.length} กิจกรรมแล้ว — เปิดไฟล์เพื่อเพิ่มทั้งหมดลงปฏิทินของคุณ`, 'ok');
+    },
+    calShare: async (el) => {
+      const e = planEntries().find((x) => x.key === el.dataset.key); if (!e) return;
+      const url = e.act ? actUrl(e.act.id) : calUrl(e.key);
+      const text = `มาร่วมกิจกรรม "${e.name}" ด้วยกันนะ\n${fmtDLong(e.date)}${e.start ? ' เวลา ' + timeRange(e) : ''}${e.location ? '\n' + e.location : ''}`;
+      if (navigator.share) { navigator.share({ title: e.name, text, url }).catch(() => {}); return; }
+      try { await navigator.clipboard.writeText(text + '\n' + url); toast('คัดลอกข้อความชวนเพื่อนแล้ว — วางใน LINE ได้เลย', 'ok'); }
+      catch (err) { window.prompt('คัดลอกข้อความนี้', text + '\n' + url); }
+    },
+    calCreate: (el) => {
+      const e = planEntries().find((x) => x.key === el.dataset.key); if (!e) return;
+      openActForm('', { name: e.name, type: e.type, location: e.location, description: e.description,
+        slotsText: e.date + (e.start ? ` ${e.start}-${e.end || addMin(e.start, 90)}` : ''),
+        audience: USER_TYPES.map((t) => t.id), isPublic: true, requireCheckIn: true });
+    },
+    sbToggle: () => {
+      const hide = LS.get(SB_KEY) !== 1;
+      LS.set(SB_KEY, hide ? 1 : 0);
+      document.body.classList.toggle('sb-hidden', hide);
+      if (!hide) drawSidebar();
+    },
     galType: (el) => {
       ph.gType = el.dataset.v;
       document.querySelectorAll('#gal-seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === ph.gType));
@@ -3019,9 +3514,17 @@
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && document.querySelector('.lb')) { e.preventDefault(); lbStep(e.key === 'ArrowLeft' ? -1 : 1); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.act-card')) { e.preventDefault(); e.target.click(); }
   });
+  // ภาพใหญ่: ปัดซ้าย-ขวาบนมือถือเพื่อเลื่อนภาพ
+  let lbTouchX = null;
+  document.addEventListener('touchstart', (e) => { lbTouchX = e.target.closest('.lb-stage') ? e.touches[0].clientX : null; }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (lbTouchX == null) return;
+    const dx = e.changedTouches[0].clientX - lbTouchX; lbTouchX = null;
+    if (Math.abs(dx) > 50) lbStep(dx < 0 ? 1 : -1);
+  }, { passive: true });
 
   /* ============================= BOOT ============================= */
-  const ROUTES = { home: renderHome, activities: renderActivities, act: renderDetail, history: renderHistory, profile: renderProfile, login: renderLogin, admin: renderAdmin, privacy: renderPrivacy, checkin: renderCheckin, gallery: renderGallery };
+  const ROUTES = { home: renderHome, activities: renderActivities, act: renderDetail, history: renderHistory, profile: renderProfile, login: renderLogin, admin: renderAdmin, privacy: renderPrivacy, checkin: renderCheckin, gallery: renderGallery, calendar: renderCalendar };
 
   applyTheme();
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderChrome());

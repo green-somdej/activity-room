@@ -119,8 +119,35 @@
   const isAdminTok = (db, token) => { const u = userByToken(db, token); return !!(u && db.admins.includes(u.employeeId)); };
   const cleanTags = (t) => (Array.isArray(t) ? t : []).map(s => String(s).trim()).filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 10);
 
+  /** v2.8: กิจกรรมตัวอย่างที่วันตรงกับตารางประจำปี (plan.js) — ให้เห็นการจับคู่ "จองเข้าร่วม" และสไลด์ภาพในตารางปี */
+  function seedPlanDemo(db) {
+    const all = ['staff', 'public', 'volunteer', 'intern', 'contractor'];
+    const past = { id: 'A2611', name: 'กิจกรรมเก็บขยะและทำความสะอาด', type: 'กิจกรรมสิ่งแวดล้อม', isPublic: true, audience: all,
+      location: 'บริเวณชายทะเลของ รพ. และริมทะเลข้างพระบรมราชานุสาวรีย์', description: 'จิตอาสาเก็บขยะชายหาดและคัดแยกขยะรีไซเคิล', requireCheckIn: true,
+      slots: [mkSlot('2026-11-26', '15:30', '17:00', 0)] };
+    const next = { id: 'A2612', name: 'กิจกรรมเก็บขยะและทำความสะอาด', type: 'กิจกรรมสิ่งแวดล้อม', isPublic: true, audience: all,
+      location: 'บริเวณสวนสมเด็จและรอบเขา', description: 'ร่วมเก็บขยะ ตัดแต่งพื้นที่สีเขียว และคัดแยกขยะรีไซเคิล — เตรียมหมวกและขวดน้ำส่วนตัวมาด้วยนะ', requireCheckIn: true,
+      slots: [mkSlot('2026-12-22', '15:30', '17:00', 60)] };
+    db.acts.push(past, next);
+    for (let i = 0; i < 26; i++) {
+      db.regs.push({ activityId: past.id, employeeId: String(3000000 + i), name: 'จิตอาสา ' + (i + 1), deptId: db.depts[i % 10].id, deptName: db.depts[i % 10].name,
+        date: past.slots[0].date, slotId: past.slots[0].id, slotLabel: label(past.slots[0]), registeredAt: '20/11/2026 09:00', checkedInAt: '26/11/2026 15:25' });
+      if (i < 14) db.regs.push({ activityId: next.id, employeeId: String(3100000 + i), name: 'ผู้ร่วมกิจกรรม ' + (i + 1), deptId: db.depts[i % 10].id, deptName: db.depts[i % 10].name,
+        date: next.slots[0].date, slotId: next.slots[0].id, slotLabel: label(next.slots[0]), registeredAt: nowText(), checkedInAt: '' });
+    }
+    const mk = (id, c1, c2, title, kind, caption, tags) => ({ id, activityId: past.id, thumb: demoSvg(c1, c2, title, kind), caption, tags, criteria: 'หมวด 3 การจัดการขยะ',
+      isPublic: true, width: 1200, height: 800, takenDate: '2026-11-26', uploadedAt: nowText(), uploadedBy: '9999999 ผู้ดูแลระบบ ทดลอง', fileName: id + '.jpg' });
+    db.photos.push(
+      mk('PDEMO11', '#0369a1', '#22d3ee', 'เก็บขยะชายทะเล', 'people', 'จิตอาสากว่า 26 คนร่วมเก็บขยะริมชายหาดหน้าโรงพยาบาล', ['ขยะ/รีไซเคิล', 'ชุมชน/ภาคี']),
+      mk('PDEMO12', '#0e7490', '#10a37f', 'คัดแยกขยะรีไซเคิล', 'bin', 'คัดแยกขวดพลาสติกและกระป๋องได้ 48 กิโลกรัม', ['ขยะ/รีไซเคิล']),
+      mk('PDEMO13', '#075985', '#38bdf8', 'ชายหาดสะอาดขึ้น', 'tree', 'ชายหาดหลังทำกิจกรรม สะอาดน่าเดินเล่น', ['พื้นที่สีเขียว/ต้นไม้']),
+      mk('PDEMO14', '#155e75', '#34c79a', 'ภาพหมู่จิตอาสา', 'people', 'ขอบคุณทุกพลังที่มาร่วมกัน แล้วพบกันเดือนหน้า!', ['ชุมชน/ภาคี'])
+    );
+  }
+
   function upgrade(db) {
     if (!db.photos) db.photos = seedPhotos();
+    if (!db.acts.find(a => a.id === 'A2611')) seedPlanDemo(db);
     if (!db.admins) db.admins = [DEMO_ADMIN.employeeId];
     if (!db.users.find(u => u.employeeId === DEMO_ADMIN.employeeId)) db.users.push(Object.assign({}, DEMO_ADMIN));
     db.regs.forEach((r, i) => { if (!r.regId) r.regId = 'R' + String(100000 + i); });
