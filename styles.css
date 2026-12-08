@@ -884,3 +884,92 @@ img[data-ph]:not([src]) { visibility: visible; }
 .pp-item:hover { background: #fff; }
 .pp-item input { margin-top: 3px; accent-color: var(--brand-600, #0e8a6a); }
 .pp-item b { color: var(--brand-700, #0b6b55); font-weight: 600; margin-right: 4px; }
+
+/* ============ v2.10 แถวการ์ดเปิดรับ · รายงานหน่วยงาน · ความกว้างหน้าจอ ============ */
+.open-now { margin-top: 20px; padding: 18px; border-radius: 28px; border: 2px solid var(--brand-400);
+  background: linear-gradient(160deg, var(--brand-100), var(--card) 70%); box-shadow: var(--shadow); }
+.open-now .section-head { align-items: center; }
+.open-now h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.live-dot { width: 11px; height: 11px; border-radius: 50%; flex: none; background: var(--brand-500); animation: livePulse 1.6s infinite; }
+@keyframes livePulse { 0% { box-shadow: 0 0 0 0 rgba(16, 163, 127, .6); } 100% { box-shadow: 0 0 0 11px rgba(16, 163, 127, 0); } }
+.open-count { font-size: 13px; font-weight: 700; padding: 2px 12px; border-radius: 999px; background: var(--brand-600); color: #fff; }
+.open-count:empty { display: none; }
+.open-tools { display: flex; align-items: center; gap: 8px; flex: none; }
+.open-nav[hidden] { display: none; }
+.open-nav:disabled { opacity: .35; cursor: default; }
+.open-track { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(290px, 31%, 400px); gap: 14px;
+  overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 2px 10px; scrollbar-width: thin; }
+.open-track > * { scroll-snap-align: start; min-width: 0; }
+
+.act-foot { flex-wrap: wrap; }
+.act-foot .people { white-space: nowrap; }
+.act-foot > span:last-child { margin-left: auto; }
+
+/* รายการกิจกรรมของผู้ดูแล: ข้อความยาวตัดบรรทัด ไม่ดันจอ */
+.adm-main { grid-template-columns: minmax(0, 1fr); }
+.adm-main .meta { flex-wrap: wrap; row-gap: 2px; }
+.adm-nums .pill { white-space: normal; }
+.adm-actions { max-width: 400px; }
+@media (max-width: 760px) { .adm-actions { max-width: none; } }
+
+.cover-aud { top: 49px; bottom: auto; max-width: calc(100% - 28px); }   /* ไม่ให้ป้ายกลุ่มทับวันที่บนการ์ดแคบ */
+
+/* รายงานหน่วยงาน (ผู้ดูแล) */
+.modal.dr-modal { width: min(580px, 100%); }
+.dr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.dr-head p { margin: 4px 0 0; font-size: 13.5px; }
+.dr-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.dr-sum div { padding: 10px 6px; border-radius: 14px; background: var(--bg-soft); text-align: center; line-height: 1.3; }
+.dr-sum b { display: block; font-size: 24px; }
+.dr-sum span { font-size: 12px; }
+.dr-sum .ok { background: var(--ok-bg); color: var(--ok-fg); }
+.dr-sum .bad { background: var(--bad-bg); color: var(--bad-fg); }
+.dr-label { font-size: 14px; margin: 16px 0 8px; }
+.dr-picks { display: grid; gap: 8px; }
+.dr-pick { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--line); cursor: pointer; }
+.dr-pick:has(input:checked) { border-color: var(--brand-500); background: var(--brand-50); }
+.dr-pick input { width: 20px; height: 20px; flex: none; accent-color: var(--brand-600); }
+.dr-pick span { display: grid; min-width: 0; line-height: 1.4; }
+.dr-pick small { color: var(--muted); font-size: 12.5px; }
+.dr-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 200px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; font-size: 13.5px; }
+.dr-list li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+.dr-list li:last-child { border-bottom: 0; }
+.dr-list b { white-space: nowrap; }
+
+/* จอคอมพิวเตอร์: ใช้ความกว้างให้พอดี ไม่เหลือขอบว่างมาก */
+main { max-width: 1480px; }
+@media (min-width: 821px) { main { padding-left: 24px; padding-right: 24px; } }
+@media (min-width: 1200px) {
+  .shell { max-width: 1840px; }
+  body.sb-off .shell, body.sb-hidden .shell { max-width: none; }
+  .topbar { padding-left: max(16px, calc((100% - 1808px) / 2)); padding-right: max(16px, calc((100% - 1808px) / 2)); }
+}
+.auth { max-width: 1120px; margin-left: auto; margin-right: auto; }
+
+/* จอมือถือ: ย่อส่วนหัวให้เห็นกิจกรรมที่เปิดรับเร็วขึ้น และกันเนื้อหาล้นจอ */
+@media (max-width: 600px) {
+  main { padding-left: 12px; padding-right: 12px; padding-top: 14px; }
+  .hero { padding: 20px 18px; border-radius: 22px; }
+  .hero.has-mascot { padding-right: 18px; }
+  .hero h1 { margin-top: 10px; }
+  .hero p { font-size: 13.5px; }
+  .hero-stats ~ .hero-actions { display: none; }   /* เมนูล่างมีลิงก์เหล่านี้อยู่แล้ว */
+  .hero p:has(+ .hero-stats) { display: none; }
+  .hero-stats { gap: 8px; margin-top: 14px; }
+  .hero-stat { padding: 8px 10px; }
+  .hero-stat b { font-size: 21px; }
+  .hero-actions { margin-top: 14px; gap: 8px; }
+  .hero-actions .btn { flex: 1 1 auto; white-space: normal; text-align: center; padding: 10px 12px; font-size: 14px; }
+  .open-now { padding: 14px 12px 8px; border-radius: 22px; margin-top: 14px; }
+  .open-now .section-head p, .open-nav { display: none; }
+  .open-now h2 { font-size: 17px; gap: 8px; }
+  .open-track { grid-auto-columns: 86%; gap: 10px; }
+  .card-pad { padding: 16px; }
+  .modal { padding: 20px 16px; border-radius: 22px; }
+  .modal.lb-modal { padding: 0; }
+  .input { font-size: 16px; }   /* กัน iPhone ซูมหน้าจอเมื่อแตะช่องกรอก */
+}
+@media (max-width: 360px) {
+  .tabbar a { font-size: 10px; }
+  .brand-text { display: none; }
+}

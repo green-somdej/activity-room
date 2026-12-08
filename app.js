@@ -433,6 +433,33 @@
       <small>น้องลีลาวดี</small>
     </div>`;
 
+  /** แถวการ์ดเลื่อน "เปิดรับลงทะเบียน" — ปัดบนมือถือ หรือกดลูกศรบนคอมพิวเตอร์ */
+  const openSectionHtml = () => `
+    <section class="section open-now" id="open-now" aria-label="กิจกรรมที่เปิดรับลงทะเบียน">
+      <div class="section-head">
+        <div><h2><span class="live-dot"></span>เปิดรับลงทะเบียนตอนนี้ <span class="open-count" id="open-count"></span></h2>
+          <p>เลื่อนเพื่อเลือกกิจกรรม แล้วแตะรอบเวลาเพื่อลงทะเบียน</p></div>
+        <div class="open-tools">
+          <button class="icon-btn open-nav" data-action="openNav" data-v="-1" aria-label="เลื่อนไปทางซ้าย" hidden>${ic('chevL')}</button>
+          <button class="icon-btn open-nav" data-action="openNav" data-v="1" aria-label="เลื่อนไปทางขวา" hidden>${ic('chevR')}</button>
+          <a class="link-more" href="#/activities">ทั้งหมด ${ic('chevR', 'ic-sm')}</a>
+        </div>
+      </div>
+      <div id="home-acts">${skeletonGrid(3)}</div>
+    </section>`;
+
+  /** แสดง/ปิดลูกศรตามตำแหน่งเลื่อน */
+  function syncOpenNav() {
+    const t = document.getElementById('open-track');
+    const btns = document.querySelectorAll('.open-nav');
+    if (!t || btns.length < 2) return;
+    const max = t.scrollWidth - t.clientWidth;
+    btns.forEach((b) => { b.hidden = max <= 4; });
+    btns[0].disabled = t.scrollLeft <= 4;
+    btns[1].disabled = t.scrollLeft >= max - 4;
+  }
+  window.addEventListener('resize', syncOpenNav);
+
   async function renderHome() {
     const u = state.user;
     const hero = u ? `
@@ -464,7 +491,8 @@
           <a class="btn btn-white btn-lg" href="#/login/signup">${ic('users')} สมัครใช้งาน (พนักงาน / บุคคลภายนอก)</a>
           <a class="btn btn-glass btn-lg" href="#/calendar">${ic('calYear')} ตารางกิจกรรมทั้งปี</a>
         </div>
-      </section>
+      </section>`;
+    const signup = u ? '' : `
       <section class="section">
         <div class="section-head"><div><h2>สมัครใช้งานตามกลุ่มของคุณ</h2><p>เลือกกลุ่มที่ตรงกับคุณ แล้วลงทะเบียนกิจกรรมได้ทันที</p></div></div>
         <div class="type-picks home-types">${USER_TYPES.map((t) => `
@@ -476,13 +504,11 @@
       </section>`;
 
     view.innerHTML = `${hero}
+      ${openSectionHtml()}
       <section class="section" id="my-upcoming"></section>
+      <section class="section" id="home-later" hidden></section>
       <section class="section only-narrow" id="home-plan">${homePlanHtml()}</section>
-      <section class="section">
-        <div class="section-head"><div><h2>เปิดรับลงทะเบียนตอนนี้</h2><p>กิจกรรมที่กำลังจะจัดขึ้น</p></div>
-          <a class="link-more" href="#/activities">ทั้งหมด ${ic('chevR', 'ic-sm')}</a></div>
-        <div id="home-acts">${skeletonGrid(3)}</div>
-      </section>
+      ${signup}
       <section class="section" id="home-gallery"></section>
       <section class="section">${installCardHtml()}</section>
       <div class="footer">Green Somdej · ระบบลงทะเบียนกิจกรรมสิ่งแวดล้อม</div>`;
@@ -518,11 +544,24 @@
         }).join('')}</div>`;
     } else upEl.remove();
 
-    const open = acts.filter((a) => !a.isPast).slice(0, 6);
+    // เปิดรับอยู่ = เลื่อนเลือกได้ (เรียงวันจัดใกล้สุดก่อน) · ที่เหลือ (ยังไม่เปิด/ปิดรับ) แสดงด้านล่าง
+    const nextDate = (a) => ((a.slots || []).find((s) => !s.past) || {}).date || a.date || '';
+    const upcoming = acts.filter((a) => !a.isPast).sort((x, y) => nextDate(x).localeCompare(nextDate(y)));
+    const open = upcoming.filter((a) => a.regStatus === 'open');
+    const later = upcoming.filter((a) => a.regStatus !== 'open').slice(0, 6);
+    document.getElementById('open-count').textContent = open.length ? `${open.length} กิจกรรม` : '';
+    const laterEl = document.getElementById('home-later');
+    if (later.length) {
+      laterEl.hidden = false;
+      laterEl.innerHTML = `<div class="section-head"><div><h2>กิจกรรมอื่นที่กำลังจะมาถึง</h2><p>ยังไม่เปิดรับ หรือปิดรับลงทะเบียนแล้ว</p></div></div>
+        <div class="grid">${later.map(cardHtml).join('')}</div>`;
+    }
     document.getElementById('home-acts').innerHTML = open.length
-      ? `<div class="grid">${open.map(cardHtml).join('')}</div>`
+      ? `<div class="open-track" id="open-track">${open.map(cardHtml).join('')}</div>`
       : emptyHtml('calendar', state.user ? 'ยังไม่มีกิจกรรมที่เปิดรับ' : 'ยังไม่มีกิจกรรมที่เปิดให้บุคคลทั่วไปเห็น', state.user ? (state.user.isAdmin ? 'ตั้งค่าว่าใครเห็นกิจกรรมใดได้ที่ปุ่มด้านล่าง' : 'กลับมาตรวจสอบใหม่เร็วๆ นี้') : 'กิจกรรมส่วนใหญ่แสดงเฉพาะผู้ที่เข้าสู่ระบบ — เข้าสู่ระบบเพื่อดูกิจกรรมทั้งหมดที่คุณเข้าร่วมได้',
           state.user ? (state.user.isAdmin ? `<a class="btn btn-primary" href="#/admin">ไปหน้าผู้ดูแล</a> <button class="btn btn-ghost" data-action="admVis">กำหนดการมองเห็นกิจกรรม</button>` : '') : '<a class="btn btn-primary" href="#/login">เข้าสู่ระบบ / สมัครใช้งาน</a>');
+    const track = document.getElementById('open-track');
+    if (track) { track.addEventListener('scroll', syncOpenNav, { passive: true }); syncOpenNav(); }
   }
 
   /* ========================== ACTIVITIES ========================== */
@@ -1379,6 +1418,7 @@
       </div>
       <div class="adm-actions">
         <button class="btn btn-primary btn-sm" data-action="admOpen" data-id="${id}">${ic('users', 'ic-sm')} รายชื่อ</button>
+        <button class="btn btn-ghost btn-sm" data-action="admDept" data-id="${id}">${ic('download', 'ic-sm')} หน่วยงาน</button>
         <button class="btn btn-ghost btn-sm" data-action="admPhotos" data-id="${id}">${ic('image', 'ic-sm')} ภาพ</button>
         <button class="btn btn-ghost btn-sm" data-action="admEdit" data-id="${id}">${ic('edit', 'ic-sm')} แก้ไข</button>
         <button class="btn btn-ghost btn-sm" data-action="admVisOne" data-id="${id}">${ic('eye', 'ic-sm')} การมองเห็น</button>
@@ -1444,7 +1484,10 @@
       <section class="card card-pad" style="margin-top:20px">
         <div class="section-head" style="align-items:center;flex-wrap:wrap;margin-bottom:6px">
           <div><h2 class="card-title" style="margin:0">${ic('users')} รายชื่อผู้ลงทะเบียน</h2></div>
-          <button class="btn btn-ghost btn-sm" data-action="admCsv" ${list.length ? '' : 'disabled'}>${ic('file', 'ic-sm')} ดาวน์โหลด Excel (CSV)</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm" data-action="admDept" data-id="${id}">${ic('download', 'ic-sm')} รายงานหน่วยงาน (Excel)</button>
+            <button class="btn btn-ghost btn-sm" data-action="admCsv" ${list.length ? '' : 'disabled'}>${ic('file', 'ic-sm')} รายชื่อทั้งหมด (CSV)</button>
+          </div>
         </div>
         <div class="adm-toolbar" style="margin:10px 0 14px">
           <div class="seg" id="reg-seg"></div>
@@ -1553,6 +1596,126 @@
     const csv = '﻿' + [head.map(cell).join(',')].concat(rows).join('\r\n');
     saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `รายชื่อ_${safeFile(a.name)}.csv`);
     toast('ดาวน์โหลดรายชื่อแล้ว (เปิดด้วย Excel ได้)', 'ok');
+  }
+
+  /* ---------- รายงานหน่วยงาน: ลงทะเบียนแล้ว / ยังไม่ลงทะเบียน (Excel) ----------
+   * เทียบ "ทุกหน่วยงานในชีต Departments" กับผู้ลงทะเบียนที่เป็นพนักงานของกิจกรรมนั้น
+   * บุคคลภายนอกไม่นับเป็นหน่วยงาน (แยกแผ่นงานต่างหาก) */
+  let dept = null;
+  const deptKey = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  function buildDeptReport(activity, registrants, depts) {
+    const rows = depts.map((d) => ({ id: String(d.id), name: String(d.name), people: [] }));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const byName = new Map(rows.map((r) => [deptKey(r.name), r]));
+    const extra = new Map();   // หน่วยงานในรายการลงทะเบียนที่ไม่มีในชีต Departments (เช่น ถูกเปลี่ยนชื่อ)
+    const external = [];
+    registrants.forEach((x) => {
+      if ((x.participantType || 'staff') !== 'staff') { external.push(x); return; }
+      let row = byId.get(String(x.deptId || '')) || byName.get(deptKey(x.deptName));
+      if (!row) {
+        const k = deptKey(x.deptName);
+        if (!extra.has(k)) extra.set(k, { id: '', name: x.deptName || '(ไม่ระบุหน่วยงาน)', people: [], unlisted: true });
+        row = extra.get(k);
+      }
+      row.people.push(x);
+    });
+    const th = (a, b) => a.name.localeCompare(b.name, 'th', { numeric: true });
+    return {
+      activity,
+      done: rows.filter((r) => r.people.length).concat(Array.from(extra.values())).sort(th),
+      missing: rows.filter((r) => !r.people.length).sort(th),
+      total: rows.length,
+      external
+    };
+  }
+
+  async function openDeptReport(id) {
+    openModal(`<h3>รายงานหน่วยงาน</h3><div style="display:grid;place-items:center;padding:36px"><span class="spinner"></span></div>`);
+    const root = document.getElementById('modal-root');
+    const waiting = root.firstElementChild;
+    try {
+      const [r, depts] = await Promise.all([api('adminRegistrants', { activityId: id }), api('departments')]);
+      if (root.firstElementChild !== waiting) return;   // ผู้ใช้ปิดหน้าต่างระหว่างโหลด
+      state.depts = depts; LS.set('gs_depts', depts);
+      dept = Object.assign(buildDeptReport(r.activity, r.registrants, depts), { inDone: true, inMissing: true, view: 'missing' });
+      drawDeptReport();
+    } catch (e) {
+      if (root.firstElementChild === waiting) { closeModal(); toast(e.message, 'err'); }
+    }
+  }
+
+  function drawDeptReport() {
+    const d = dept;
+    const done = d.done.filter((r) => !r.unlisted).length;
+    const pct = d.total ? Math.round((done / d.total) * 100) : 0;
+    const pick = (key, label, sub) => `<label class="dr-pick"><input type="checkbox" data-dr="${key}" ${d[key] ? 'checked' : ''}>
+      <span><b>${label}</b><small>${sub}</small></span></label>`;
+    openModal(`
+      <div class="dr-head">
+        <div><h3>รายงานหน่วยงาน</h3><p class="muted">${esc(d.activity.name)}<br>${dateRange(d.activity)}</p></div>
+        <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
+      </div>
+      <div class="dr-sum">
+        <div class="ok"><b>${done}</b><span>ลงทะเบียนแล้ว</span></div>
+        <div class="bad"><b>${d.missing.length}</b><span>ยังไม่ลงทะเบียน</span></div>
+        <div><b>${pct}%</b><span>จาก ${d.total} หน่วยงาน</span></div>
+      </div>
+      <h4 class="dr-label">เลือกข้อมูลที่ต้องการดาวน์โหลด</h4>
+      <div class="dr-picks">
+        ${pick('inMissing', 'หน่วยงานที่ยังไม่ลงทะเบียน', `${d.missing.length} หน่วยงาน`)}
+        ${pick('inDone', 'หน่วยงานที่ลงทะเบียนแล้ว', `สรุป ${d.done.length} หน่วยงาน + รายชื่อ${d.external.length ? ` + บุคคลภายนอก ${d.external.length} คน` : ''}`)}
+      </div>
+      <div class="seg seg-block" style="margin-top:14px">
+        <button class="${d.view === 'missing' ? 'on' : ''}" data-action="deptView" data-v="missing">ยังไม่ลง (${d.missing.length})</button>
+        <button class="${d.view === 'done' ? 'on' : ''}" data-action="deptView" data-v="done">ลงแล้ว (${d.done.length})</button>
+      </div>
+      <ul class="dr-list">${(d.view === 'missing' ? d.missing : d.done).map((r) =>
+        `<li><span>${esc(r.name)}${r.unlisted ? ' <small class="muted">(ไม่อยู่ในรายชื่อหน่วยงาน)</small>' : ''}</span>${r.people.length ? `<b>${r.people.length} คน</b>` : ''}</li>`).join('')
+        || `<li class="muted">${d.view === 'missing' ? 'ทุกหน่วยงานลงทะเบียนแล้ว' : 'ยังไม่มีหน่วยงานลงทะเบียน'}</li>`}</ul>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" data-action="closeModal">ปิด</button>
+        <button class="btn btn-primary" id="dr-download" data-action="deptDownload" ${d.inDone || d.inMissing ? '' : 'disabled'}>${ic('download', 'ic-sm')} ดาวน์โหลด Excel</button>
+      </div>`, 'dr-modal');
+    document.querySelectorAll('[data-dr]').forEach((box) => box.addEventListener('change', () => {
+      d[box.dataset.dr] = box.checked;
+      document.getElementById('dr-download').disabled = !(d.inDone || d.inMissing);
+    }));
+  }
+
+  function downloadDeptReport() {
+    const d = dept;
+    if (!d || !(d.inDone || d.inMissing)) return;
+    const a = d.activity;
+    const now = new Date();
+    const title = (t) => [t, `กิจกรรม: ${a.name}`, `วันจัด: ${dateRange(a)}`,
+      `ข้อมูล ณ ${fmtD(todayStr())} เวลา ${pad(now.getHours())}:${pad(now.getMinutes())} น.`];
+    const inCount = (list) => list.filter((x) => x.checkedIn).length;
+    const person = (x, i, deptName) => [i + 1, deptName, x.employeeId, x.name, slotShort(a, x.slotId, x.slotLabel),
+      x.pendingAccount ? 'รออนุมัติบัญชี' : 'ยืนยันแล้ว', x.checkedIn ? 'เช็คอินแล้ว' : 'ยังไม่เช็คอิน'];
+    const sheets = [];
+    if (d.inMissing) {
+      sheets.push({ name: 'ยังไม่ลงทะเบียน', widths: [8, 48, 16], title: title('หน่วยงานที่ยังไม่ลงทะเบียน'),
+        head: ['ลำดับ', 'หน่วยงาน', 'รหัสหน่วยงาน'], rows: d.missing.map((r, i) => [i + 1, r.name, r.id]) });
+    }
+    if (d.inDone) {
+      sheets.push({ name: 'ลงทะเบียนแล้ว (สรุป)', widths: [8, 48, 18, 14, 38], title: title('หน่วยงานที่ลงทะเบียนแล้ว'),
+        head: ['ลำดับ', 'หน่วยงาน', 'ลงทะเบียน (คน)', 'เช็คอิน (คน)', 'หมายเหตุ'],
+        rows: d.done.map((r, i) => [i + 1, r.name, r.people.length, inCount(r.people), r.unlisted ? 'ไม่อยู่ในรายชื่อหน่วยงาน' : '']) });
+      const people = [];
+      d.done.forEach((r) => r.people.slice().sort((x, y) => String(x.name).localeCompare(String(y.name), 'th'))
+        .forEach((x) => people.push(person(x, people.length, r.name))));
+      sheets.push({ name: 'รายชื่อตามหน่วยงาน', widths: [8, 40, 16, 30, 28, 18, 16], title: title('รายชื่อผู้ลงทะเบียนแยกตามหน่วยงาน'),
+        head: ['ลำดับ', 'หน่วยงาน', 'รหัสพนักงาน', 'ชื่อ-นามสกุล', 'รอบ', 'สถานะ', 'เช็คอิน'], rows: people });
+      if (d.external.length) {
+        sheets.push({ name: 'บุคคลภายนอก', widths: [8, 40, 16, 30, 28, 18, 16], title: title('ผู้ลงทะเบียนที่เป็นบุคคลภายนอก'),
+          head: ['ลำดับ', 'กลุ่ม / สังกัด', 'รหัสสมาชิก', 'ชื่อ-นามสกุล', 'รอบ', 'สถานะ', 'เช็คอิน'],
+          rows: d.external.map((x, i) => person(x, i, x.deptName)) });
+      }
+    }
+    const kind = d.inDone && d.inMissing ? 'หน่วยงาน' : d.inDone ? 'หน่วยงานลงทะเบียนแล้ว' : 'หน่วยงานยังไม่ลงทะเบียน';
+    saveBlob(window.Xlsx.build(sheets), `${kind}_${safeFile(a.name)}_${todayStr()}.xlsx`);
+    toast('ดาวน์โหลดรายงานหน่วยงานแล้ว', 'ok');
   }
 
   /* ============================ คลังภาพกิจกรรม ============================
@@ -3818,6 +3981,10 @@
     admCheck: (el) => admToggleCheck(el),
     admRemove: (el) => admRemoveReg(el),
     admCsv: () => admCsv(),
+    admDept: (el) => openDeptReport(el.dataset.id),
+    deptView: (el) => { if (dept) { dept.view = el.dataset.v; drawDeptReport(); } },
+    deptDownload: () => downloadDeptReport(),
+    openNav: (el) => { const t = document.getElementById('open-track'); if (t) t.scrollBy({ left: Number(el.dataset.v) * t.clientWidth * 0.9, behavior: 'smooth' }); },
     sbAdd: () => slotBuilderAdd(),
     admCiQr: (el) => { const a = findAct(el.dataset.id); if (a) openCheckinQr(a); },
     admCiDownload: async () => {

@@ -246,7 +246,7 @@
   function registrants(db, id) {
     const a = db.acts.find(x => x.id === id) || fail('ไม่พบกิจกรรมนี้ในระบบ', 'NOT_FOUND');
     const list = db.regs.filter(r => r.activityId === id).map(r => ({
-      regId: r.regId, employeeId: r.employeeId, name: r.name, deptName: r.deptName,
+      regId: r.regId, employeeId: r.employeeId, name: r.name, deptId: r.deptId || '', deptName: r.deptName,
       participantType: r.participantType || 'staff', participantTypeLabel: typeLabel(r.participantType || 'staff'),
       slotId: r.slotId, slotLabel: r.slotLabel, date: r.date, registeredAt: r.registeredAt,
       source: r.source || 'ลงทะเบียนผ่านแอป', checkedIn: !!r.checkedInAt, checkedInAt: r.checkedInAt,
