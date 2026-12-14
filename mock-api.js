@@ -195,9 +195,11 @@
     return { empty: !items.length && !db.planMeta, meta: db.planMeta || {}, items };
   };
   let curDb = null; // ให้ pub() รู้รายชื่อผู้ดูแล
+  const cleanPrefix = (v) => String(v == null ? '' : v).replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  const fullName = (u) => { const p = cleanPrefix(u.prefix); return p ? p + (/[A-Za-z]$/.test(p) ? ' ' : '') + u.name : u.name; };
   const pub = (u) => {
     const type = u.userType || 'staff'; const ext = isExt(type);
-    return { employeeId: u.employeeId, name: u.name, deptId: u.deptId, deptName: ext ? affiliation(u) : u.deptName, email: u.email || '',
+    return { employeeId: u.employeeId, name: u.name, prefix: cleanPrefix(u.prefix), fullName: fullName(u), deptId: u.deptId, deptName: ext ? affiliation(u) : u.deptName, email: u.email || '',
       isAdmin: !ext && !!(curDb && curDb.admins.includes(u.employeeId)), noticeVersion: u.noticeVersion || '', status: u.status || 'approved',
       userType: type, userTypeLabel: typeLabel(type), isExternal: ext, loginId: ext ? (u.email || '') : u.employeeId,
       phone: u.phone || '', org: u.org || '', faculty: u.faculty || '', hostDeptId: u.hostDeptId || '', hostDeptName: u.hostDeptName || '',
@@ -395,11 +397,11 @@
       if (idChanged || typeChanged || q.applyToHistory === true) {
         db.regs.forEach(x => {
           if (x.employeeId !== oldId || !sinceOk(x, u)) return;
-          Object.assign(x, { employeeId: newId, name, deptId: fields.deptId, deptName: fields.deptName, participantType: type });
+          Object.assign(x, { employeeId: newId, name: fullName({ prefix: q.prefix, name }), deptId: fields.deptId, deptName: fields.deptName, participantType: type });
           moved += 1;
         });
       }
-      Object.assign(u, fields, { employeeId: newId, userType: type, name, email });
+      Object.assign(u, fields, { employeeId: newId, userType: type, name, email, prefix: cleanPrefix(q.prefix) });
       if (wasAdmin && idChanged) db.admins = db.admins.map(id => (id === oldId ? newId : id));
       return { user: adminUserView(db, u, me), moved, loginChanged: idChanged || ext !== wasExt };
     },
@@ -432,6 +434,7 @@
     updateProfile: (db, r) => {
       const u = need(db, r.token);
       if (!String(r.name || '').trim()) fail('กรุณากรอกชื่อ-นามสกุล');
+      u.prefix = cleanPrefix(r.prefix);
       if (isExt(u.userType)) {
         const p = extProfile(db, u.userType, r);
         Object.assign(u, p, { name: r.name.trim(), deptName: affiliation({ userType: u.userType, org: p.org }) });
@@ -485,7 +488,7 @@
         if (mine.checkedInAt) fail('คุณเช็คอินกิจกรรมนี้แล้ว ไม่สามารถเปลี่ยนรอบได้');
         Object.assign(mine, { slotId: s.id, slotLabel: label(s), date: s.date });
       } else {
-        db.regs.push({ activityId: a.id, employeeId: u.employeeId, name: u.name, deptId: u.deptId, deptName: pub(u).deptName,
+        db.regs.push({ activityId: a.id, employeeId: u.employeeId, name: fullName(u), deptId: u.deptId, deptName: pub(u).deptName,
           date: s.date, slotId: s.id, slotLabel: label(s), registeredAt: nowText(), regTs: Date.now(), checkedInAt: '', participantType: ut,
           regId: 'R' + Math.random().toString(16).slice(2, 10).toUpperCase() });
       }

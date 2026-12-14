@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.12.1'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.13.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -313,7 +313,7 @@
     }
     right += `<button class="icon-btn" data-action="toggleTheme" title="สลับโหมดสว่าง/มืด" aria-label="สลับธีม">${ic(dark ? 'sun' : 'moon')}</button>`;
     if (state.user) {
-      right += `<a class="user-chip" href="#/profile" title="${esc(state.user.name)}"><span class="avatar">${esc(initials(state.user.name))}</span><span>${esc(firstName(state.user.name))}</span></a>`;
+      right += `<a class="user-chip" href="#/profile" title="${esc(fullName(state.user))}"><span class="avatar">${esc(initials(state.user.name))}</span><span>${esc(firstName(state.user.name))}</span></a>`;
     } else {
       right += `<a class="btn btn-primary btn-sm" href="#/login">${ic('user', 'ic-sm')} เข้าสู่ระบบ</a>`;
     }
@@ -1552,7 +1552,7 @@
 
   function signSheetHtml(a, regs, o) {
     const N = o.rows;
-    const PRE = /^(นางสาว|นาง|นาย|น\.ส\.)\s*/;
+    const PRE = /^(นางสาว|นายแพทย์|แพทย์หญิง|เภสัชกรหญิง|เภสัชกร|นาง|นาย|น\.ส\.|พว\.|นพ\.|พญ\.|ภก\.|ภญ\.)\s*/;
     const clean = (s) => String(s || '').replace(/[\t​]/g, ' ').replace(/\s+/g, ' ').trim();
     const list = o.fillNames ? regs.filter((x) => o.slot === 'all' || x.slotId === o.slot) : [];
     const isExt = (x) => (x.participantType || 'staff') !== 'staff';
@@ -3382,7 +3382,7 @@
       <div class="admin-list">${list.map((x) => `
         <div class="admin-item">
           <span class="avatar">${esc(initials(x.name || '?'))}</span>
-          <div style="flex:1;min-width:0"><b>${esc(x.name || 'ไม่พบชื่อ')}</b>${x.isMe ? ' <span class="pill pill-ok">คุณ</span>' : ''}
+          <div style="flex:1;min-width:0"><b>${esc(fullName(x) || 'ไม่พบชื่อ')}</b>${x.isMe ? ' <span class="pill pill-ok">คุณ</span>' : ''}
             <small class="muted" style="display:block">${esc(x.employeeId)}${x.deptName ? ' · ' + esc(x.deptName) : ''}${x.hasAccount ? '' : ' · <span style="color:var(--warn-fg)">ยังไม่ได้สร้างบัญชีในแอป</span>'}</small></div>
           ${x.isMe ? '' : `<button class="btn btn-ghost btn-sm" data-action="admRevoke" data-emp="${esc(x.employeeId)}">ถอนสิทธิ์</button>`}
         </div>`).join('')}</div>
@@ -3438,7 +3438,7 @@
       <div class="admin-list">${shown.length ? shown.map((x) => `
         <div class="admin-item" style="flex-wrap:wrap;align-items:flex-start">
           <span class="avatar">${esc(initials(x.name || '?'))}</span>
-          <div style="flex:1;min-width:220px"><b>${esc(x.name)}</b> <span class="pill ${x.userType && x.userType !== 'staff' ? 'pill-info' : 'pill-soft'}">${esc(utInfo(x.userType).label)}</span>
+          <div style="flex:1;min-width:220px"><b>${esc(fullName(x))}</b> <span class="pill ${x.userType && x.userType !== 'staff' ? 'pill-info' : 'pill-soft'}">${esc(utInfo(x.userType).label)}</span>
             ${detail(x)}
             ${(x.pendingRegistrations || []).length ? `<small style="display:block;color:var(--warn-fg)">${ic('calendar', 'ic-sm')} ลงทะเบียนระหว่างรอ ${x.pendingRegistrations.length} กิจกรรม: ${x.pendingRegistrations.map(esc).join(', ')}</small>` : ''}
             <small class="muted" style="display:block">สมัครเมื่อ ${esc(x.createdAt || '-')}</small></div>
@@ -3527,7 +3527,7 @@
     const s = adm.usrStatus || 'all';
     const words = String(adm.usrQ || '').toLowerCase().split(/\s+/).filter(Boolean);
     const shown = (adm.users || []).filter((x) => (f === 'all' || (x.userType || 'staff') === f) && (s === 'all' || x.status === s) &&
-      words.every((w) => [x.name, x.employeeId, x.email, x.deptName, x.org, x.hostDeptName, x.hostDetail, x.phone].join(' ').toLowerCase().includes(w)));
+      words.every((w) => [fullName(x), x.employeeId, x.email, x.deptName, x.org, x.hostDeptName, x.hostDetail, x.phone].join(' ').toLowerCase().includes(w)));
     if (!shown.length) return `<p class="muted" style="text-align:center;padding:24px 0">ไม่พบบัญชีที่ตรงกับการค้นหา</p>`;
     const max = 200;
     return shown.slice(0, max).map((x) => {
@@ -3535,7 +3535,7 @@
       const host = [x.hostDeptName, x.hostDetail].filter(Boolean).join(' · ');
       return `<div class="admin-item">
         <span class="avatar">${esc(initials(x.name || '?'))}</span>
-        <div style="flex:1;min-width:220px"><b>${esc(x.name || '-')}</b>
+        <div style="flex:1;min-width:220px"><b>${esc(fullName(x) || '-')}</b>
           <span class="pill ${ext ? 'pill-info' : 'pill-soft'}">${ic(utInfo(x.userType).icon, 'ic-sm')} ${esc(utInfo(x.userType).label)}</span>
           ${x.status === 'pending' ? '<span class="pill pill-warn">รออนุมัติ</span>' : ''}
           ${x.isAdmin ? `<span class="pill pill-info">${ic('shield', 'ic-sm')} ผู้ดูแล</span>` : ''}${x.isMe ? ' <span class="pill pill-ok">คุณ</span>' : ''}
@@ -3565,7 +3565,7 @@
     const origExt = origType !== 'staff';
     openModal(`
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
-        <div><h3>แก้ไขบัญชี / ย้ายประเภท</h3><p class="muted" style="margin:2px 0 0;font-size:13.5px">${esc(x.name)} · ปัจจุบัน <b>${esc(utInfo(origType).label)}</b> · ${origExt ? 'อีเมล ' + esc(x.email || '-') : 'รหัส ' + esc(x.employeeId)}</p></div>
+        <div><h3>แก้ไขบัญชี / ย้ายประเภท</h3><p class="muted" style="margin:2px 0 0;font-size:13.5px">${esc(fullName(x))} · ปัจจุบัน <b>${esc(utInfo(origType).label)}</b> · ${origExt ? 'อีเมล ' + esc(x.email || '-') : 'รหัส ' + esc(x.employeeId)}</p></div>
         <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
       </div>
       <form id="eu-form" style="margin-top:14px" novalidate>
@@ -3573,7 +3573,8 @@
         <div class="field"><label>ประเภทผู้ใช้ *</label><select class="input" name="userType">
           ${USER_TYPES.map((t) => `<option value="${t.id}" ${t.id === origType ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></div>
         <div id="eu-move"></div>
-        <div class="field"><label>ชื่อ-นามสกุล *</label><input class="input" name="name" maxlength="120" value="${esc(x.name || '')}"></div>
+        ${prefixFieldHtml(x.prefix)}
+        <div class="field"><label>ชื่อ-นามสกุล * <small class="muted">(ไม่ต้องใส่คำนำหน้า)</small></label><input class="input" name="name" maxlength="120" value="${esc(x.name || '')}"></div>
         <div id="eu-dyn"></div>
         <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="euBack">ย้อนกลับ</button><button class="btn btn-primary">${ic('check', 'ic-sm')} บันทึก</button></div>
       </form>`, 'wide');
@@ -3609,6 +3610,7 @@
       if (idEl) idEl.addEventListener('input', () => { idEl.value = idEl.value.replace(/\D/g, '').slice(0, 7); });
     };
     form.userType.addEventListener('change', () => { keep(); draw(); });
+    bindPrefixField(form);
     draw();
     bindForm('eu-form', 'eu-err', async (f) => {
       const type = f.userType.value;
@@ -3618,7 +3620,7 @@
       const email = f.email.value.trim();
       if (ext && !email) throw new Error('บุคคลภายนอกต้องมีอีเมล (ใช้เป็นชื่อเข้าสู่ระบบ)');
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('รูปแบบอีเมลไม่ถูกต้อง');
-      const body = { employeeId: x.employeeId, userType: type, name, email, applyToHistory: !!(f.applyToHistory && f.applyToHistory.checked) };
+      const body = { employeeId: x.employeeId, userType: type, prefix: readPrefix(f), name, email, applyToHistory: !!(f.applyToHistory && f.applyToHistory.checked) };
       if (ext) Object.assign(body, readExtFields(type, f));
       else {
         if (!/^\d{7}$/.test(f.newEmployeeId.value)) throw new Error('กรุณากรอกรหัสพนักงานให้ครบ 7 หลัก');
@@ -3631,7 +3633,7 @@
       const u = r.user;
       if (r.loginChanged) {
         openModal(`<div style="text-align:center"><div class="success-ic">${ic('check')}</div><h3>ย้ายประเภทบัญชีแล้ว</h3>
-            <p class="muted" style="margin:6px 0 0">${esc(u.name)} · ${esc(u.userTypeLabel)} · ย้ายประวัติ ${r.moved} รายการ</p></div>
+            <p class="muted" style="margin:6px 0 0">${esc(fullName(u))} · ${esc(u.userTypeLabel)} · ย้ายประวัติ ${r.moved} รายการ</p></div>
           <div class="tip" style="margin-top:14px">${ic('info')}<div>แจ้งผู้ใช้: ครั้งต่อไปให้ <b>เข้าสู่ระบบด้วย${u.isExternal ? 'อีเมล' : 'รหัสพนักงาน'} ${esc(u.loginId)}</b> และรหัสผ่านเดิม
             (เลือกแท็บ "${u.isExternal ? 'บุคคลภายนอก' : 'พนักงาน รพ.'}" ที่หน้าเข้าสู่ระบบ)${u.email ? ' — ระบบส่งอีเมลแจ้งแล้ว' : ''}</div></div>
           <div class="modal-actions"><button class="btn btn-primary" data-action="euBack">ตกลง</button></div>`);
@@ -3653,7 +3655,7 @@
         <div class="profile-head">
           <span class="avatar xl">${esc(initials(u.name))}</span>
           <div style="flex:1;min-width:200px">
-            <h1 style="font-size:24px">${esc(u.name)}</h1>
+            <h1 style="font-size:24px">${esc(fullName(u))}</h1>
             <p class="muted" style="margin:2px 0 8px">${esc(u.deptName || '')}</p>
             <span class="pill ${ext ? 'pill-info' : 'pill-soft'}">${ic(utInfo(u.userType).icon, 'ic-sm')} ${esc(utInfo(u.userType).label)}</span>
             ${ext ? '' : `<span class="pill pill-soft">รหัสพนักงาน ${esc(u.employeeId)}</span>`}
@@ -3665,7 +3667,8 @@
             <button class="btn btn-danger" data-action="logout">${ic('logout')} ออกจากระบบ</button>
           </div>
         </div>
-        <dl class="kv">${ext ? `
+        <dl class="kv">
+          <dt>คำนำหน้า</dt><dd>${esc(u.prefix || '-')}</dd>${ext ? `
           <dt>ประเภทผู้ใช้</dt><dd>${esc(utInfo(u.userType).label)}</dd>
           <dt>อีเมล (ชื่อเข้าสู่ระบบ)</dt><dd>${esc(u.email || '-')}</dd>
           <dt>เบอร์โทรศัพท์</dt><dd>${esc(u.phone || '-')}</dd>
@@ -3722,6 +3725,46 @@
     </div>`;
   }
 
+  /* ---------- คำนำหน้าชื่อ: เลือกจากรายการ หรือพิมพ์เอง ---------- */
+  const NAME_PREFIXES = ['นาย', 'นางสาว', 'พว.', 'นายแพทย์', 'เภสัชกร'];
+  const PREFIX_OTHER = '__other';
+  /** ชื่อเต็มพร้อมคำนำหน้า (ใช้ตอนแสดงผล) */
+  function fullName(u) {
+    if (!u) return '';
+    const p = String(u.prefix || '').trim();
+    return p ? p + (/[A-Za-z]$/.test(p) ? ' ' : '') + (u.name || '') : (u.name || '');
+  }
+  function prefixFieldHtml(cur) {
+    cur = String(cur || '').trim();
+    const custom = !!cur && !NAME_PREFIXES.includes(cur);
+    return `<div class="field"><label>คำนำหน้าชื่อ <small class="muted">(ไม่บังคับ)</small></label>
+      <div class="row2">
+        <select class="input" name="prefixSel">
+          <option value="" ${cur ? '' : 'selected'}>— ไม่ระบุ —</option>
+          ${NAME_PREFIXES.map((p) => `<option value="${esc(p)}" ${p === cur ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+          <option value="${PREFIX_OTHER}" ${custom ? 'selected' : ''}>อื่น ๆ (พิมพ์เอง)</option>
+        </select>
+        <input class="input" name="prefixCustom" maxlength="30" placeholder="เช่น นาง, แพทย์หญิง, ทพ., ดร." value="${custom ? esc(cur) : ''}" ${custom ? '' : 'style="display:none"'}>
+      </div></div>`;
+  }
+  function bindPrefixField(form) {
+    const sel = form.prefixSel, inp = form.prefixCustom;
+    if (!sel || !inp) return;
+    sel.addEventListener('change', () => {
+      const other = sel.value === PREFIX_OTHER;
+      inp.style.display = other ? '' : 'none';
+      if (other) inp.focus();
+    });
+  }
+  function readPrefix(form) {
+    if (!form.prefixSel) return '';
+    const v = form.prefixSel.value === PREFIX_OTHER ? form.prefixCustom.value : form.prefixSel.value;
+    const p = String(v || '').replace(/\s+/g, ' ').trim();
+    if (form.prefixSel.value === PREFIX_OTHER && !p) throw new Error('กรุณาพิมพ์คำนำหน้าชื่อ หรือเลือก "ไม่ระบุ"');
+    if (/[<>"]/.test(p)) throw new Error('คำนำหน้าชื่อมีอักขระที่ใช้ไม่ได้');
+    return p.slice(0, 30);
+  }
+
   function deptOptions(depts, selected) {
     return '<option value="">— เลือกหน่วยงาน —</option>' +
       depts.map((d) => `<option value="${esc(d.id)}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
@@ -3764,17 +3807,21 @@
     openModal(`<h3>แก้ไขข้อมูลส่วนตัว</h3>
       <form id="pf-form" style="margin-top:16px" novalidate>
         <div class="form-error" id="pf-err"></div>
-        <div class="field"><label>ชื่อ-นามสกุล</label><input class="input" name="name" value="${esc(u.name)}" required></div>
+        ${prefixFieldHtml(u.prefix)}
+        <div class="field"><label>ชื่อ-นามสกุล <small class="muted">(ไม่ต้องใส่คำนำหน้า)</small></label><input class="input" name="name" maxlength="120" value="${esc(u.name)}" required></div>
         ${ext ? `${extFieldsHtml(u.userType, depts, u)}
           <div class="tip">${ic('info')}<div>อีเมล <b>${esc(u.email)}</b> ใช้เป็นชื่อเข้าสู่ระบบ หากต้องการเปลี่ยนอีเมลหรือประเภทผู้ใช้ กรุณาติดต่อผู้ดูแลระบบ</div></div>` : `
         <div class="field"><label>หน่วยงาน</label><select class="input" name="deptId">${deptOptions(depts, u.deptId)}</select></div>
         <div class="field"><label>อีเมล (ไม่บังคับ)</label><input class="input" name="email" type="email" value="${esc(u.email)}" placeholder="ใช้รับลิงก์แบบประเมินและผลการอนุมัติ"></div>`}
         <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="closeModal">ยกเลิก</button><button class="btn btn-primary">บันทึก</button></div>
       </form>`);
+    bindPrefixField(document.getElementById('pf-form'));
     bindForm('pf-form', 'pf-err', async (f) => {
       if (!f.name.value.trim()) throw new Error('กรุณากรอกชื่อ-นามสกุล');
-      const body = ext ? Object.assign({ name: f.name.value }, readExtFields(u.userType, f))
-        : { name: f.name.value, deptId: f.deptId.value, email: f.email.value };
+      const prefix = readPrefix(f);
+      if (!ext && !f.deptId.value) throw new Error('กรุณาเลือกหน่วยงาน');
+      const body = ext ? Object.assign({ prefix, name: f.name.value }, readExtFields(u.userType, f))
+        : { prefix, name: f.name.value, deptId: f.deptId.value, email: f.email.value };
       const user = await api('updateProfile', body);
       state.user = user; LS.set('gs_user', user); state.history = null;
       closeModal(); toast('บันทึกข้อมูลแล้ว', 'ok'); route();
