@@ -570,6 +570,15 @@ select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csv
 .aud-pick:has(input:checked) { border-color: var(--brand-500); background: var(--brand-50, var(--bg-soft)); color: var(--brand-700, var(--ink)); font-weight: 600; }
 .pend-kv { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: 13.5px; }
 .pend-kv small { font-size: 12px; }
+/* v2.11 กลุ่มประเภทผู้สมัคร + จัดการบัญชีผู้ใช้ */
+.type-group { margin: 14px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.type-group b { color: var(--brand-600); }
+.usr-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.usr-tools .input { flex: 1; min-width: 200px; }
+.usr-list { max-height: min(62vh, 640px); overflow: auto; padding-right: 2px; }
+.usr-list .admin-item { align-items: flex-start; flex-wrap: wrap; }
+.usr-move { border: 1px dashed var(--brand-500); border-radius: 14px; padding: 10px 12px; margin: 4px 0 14px; font-size: 13.5px; background: var(--brand-50, var(--bg-soft)); }
+.usr-move b { color: var(--brand-700, var(--ink)); }
 .cover-aud { position: absolute; right: 14px; bottom: 14px; z-index: 1; max-width: 55%; }
 .vis-box { border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px 10px; margin: 4px 0 14px; }
 .vis-box legend { padding: 0 6px; font-weight: 700; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }

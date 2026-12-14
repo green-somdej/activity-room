@@ -150,6 +150,15 @@
     if (!db.acts.find(a => a.id === 'A2611')) seedPlanDemo(db);
     if (!db.admins) db.admins = [DEMO_ADMIN.employeeId];
     if (!db.users.find(u => u.employeeId === DEMO_ADMIN.employeeId)) db.users.push(Object.assign({}, DEMO_ADMIN));
+    // v2.11: ตัวอย่างบัญชีที่สมัครผิดประเภท (บริษัทผู้รับจ้างสมัครเป็นพนักงานด้วยรหัส 7 หลัก) — ให้ทดลอง "ย้ายประเภท" ได้ทันที
+    if (!db.wrongSeeded) {
+      db.wrongSeeded = true;
+      const s = db.acts[1].slots[0];
+      db.users.push({ employeeId: '5551234', userType: 'staff', name: 'สมศักดิ์ รักษาความสะอาด', email: 'somsak@example.com', password: 'demo12345',
+        status: 'approved', deptId: db.depts[5].id, deptName: db.depts[5].name, createdAt: '01/12/2026 08:30', createdTs: Date.now() - 864e6 });
+      db.regs.push({ activityId: db.acts[1].id, employeeId: '5551234', name: 'สมศักดิ์ รักษาความสะอาด', deptId: db.depts[5].id, deptName: db.depts[5].name,
+        date: s.date, slotId: s.id, slotLabel: label(s), registeredAt: '01/12/2026 08:35', regTs: Date.now() - 864e6, checkedInAt: '', participantType: 'staff' });
+    }
     db.regs.forEach((r, i) => { if (!r.regId) r.regId = 'R' + String(100000 + i); });
     return db;
   }
@@ -192,8 +201,11 @@
       isAdmin: !ext && !!(curDb && curDb.admins.includes(u.employeeId)), noticeVersion: u.noticeVersion || '', status: u.status || 'approved',
       userType: type, userTypeLabel: typeLabel(type), isExternal: ext, loginId: ext ? (u.email || '') : u.employeeId,
       phone: u.phone || '', org: u.org || '', faculty: u.faculty || '', hostDeptId: u.hostDeptId || '', hostDeptName: u.hostDeptName || '',
-      periodStart: u.periodStart || '', periodEnd: u.periodEnd || '' };
+      hostDetail: u.hostDetail || '', periodStart: u.periodStart || '', periodEnd: u.periodEnd || '' };
   };
+  const adminUserView = (db, u, me) => Object.assign(pub(u), { isMe: !!me && u.employeeId === me.employeeId, hasPassword: !!u.password,
+    createdAt: u.createdAt || '', createdSort: u.createdTs || 0, lastLoginAt: u.lastLoginAt || '',
+    regCount: db.regs.filter(x => x.employeeId === u.employeeId).length });
   // พนักงานเห็นทุกกิจกรรมเสมอ — ผู้ดูแลเลือกเฉพาะกลุ่มบุคคลภายนอก
   const audienceOf = (a) => ['staff'].concat((a.audience || []).filter(t => t !== 'staff' && USER_TYPES[t]));
   const pubOf = (a) => a.isPublic !== false;   // ค่าเริ่มต้น = แสดงต่อสาธารณะ
@@ -201,12 +213,12 @@
   function extProfile(db, type, r) {
     const s = (v) => String(v == null ? '' : v).trim();
     const phone = s(r.phone).replace(/[\s-]/g, '');
-    if (!/^0\d{8,9}$/.test(phone)) fail('กรุณากรอกเบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0');
-    const p = { phone, org: type === 'public' ? '' : s(r.org), faculty: '', hostDeptId: '', hostDeptName: '', periodStart: '', periodEnd: '' };
+    if (phone && !/^0\d{8,9}$/.test(phone)) fail('เบอร์โทรศัพท์ต้องเป็นตัวเลข 9–10 หลัก ขึ้นต้นด้วย 0 (หรือเว้นว่างได้)');
+    const p = { phone, org: type === 'public' ? '' : s(r.org), faculty: '', hostDeptId: '', hostDeptName: '', hostDetail: '', periodStart: '', periodEnd: '' };
     if (type === 'intern' || type === 'contractor') {
       if (!p.org) fail(type === 'intern' ? 'กรุณากรอกชื่อสถาบันการศึกษา' : 'กรุณากรอกชื่อบริษัท/ห้างร้าน');
       const d = db.depts.find(x => x.id === r.hostDeptId) || fail(type === 'intern' ? 'กรุณาเลือกหน่วยงานที่ฝึกงานในโรงพยาบาล' : 'กรุณาเลือกหน่วยงานที่ปฏิบัติงาน/ผู้ว่าจ้างในโรงพยาบาล');
-      p.hostDeptId = d.id; p.hostDeptName = d.name;
+      p.hostDeptId = d.id; p.hostDeptName = d.name; p.hostDetail = s(r.hostDetail).slice(0, 150);
     }
     const ds = s(r.periodStart), de = s(r.periodEnd);
     if (type === 'intern') { p.faculty = s(r.faculty); if (!ds || !de) fail('กรุณาระบุช่วงวันที่ฝึกงาน (วันเริ่ม–วันสิ้นสุด)'); }
@@ -351,6 +363,46 @@
       return { token: mkToken(u), user: pub(u) };
     },
     adminPendingUsers: (db, r) => { needAdmin(db, r.token); return pendingList(db); },
+    adminUsers: (db, r) => { const me = needAdmin(db, r.token); return db.users.map(u => adminUserView(db, u, me)).sort((a, b) => b.createdSort - a.createdSort); },
+    adminUpdateUser: (db, r) => {
+      const me = needAdmin(db, r.token);
+      const q = r.user || {};
+      const u = db.users.find(x => x.employeeId === String(q.employeeId || '').trim().toUpperCase()) || fail('ไม่พบบัญชีนี้ (อาจถูกลบไปแล้ว)');
+      const type = USER_TYPES[q.userType] ? q.userType : fail('กรุณาเลือกประเภทผู้ใช้');
+      const ext = isExt(type), wasExt = isExt(u.userType || 'staff');
+      const name = String(q.name || '').trim() || fail('กรุณากรอกชื่อ-นามสกุล');
+      const email = normEmail(q.email);
+      if (ext && !email) fail('บุคคลภายนอกต้องมีอีเมล (ใช้เป็นชื่อเข้าสู่ระบบ)');
+      if (email && !EMAIL_RE.test(email)) fail('รูปแบบอีเมลไม่ถูกต้อง');
+      let fields;
+      if (ext) {
+        const p = extProfile(db, type, q);
+        fields = Object.assign({ deptId: 'EXT-' + type, deptName: affiliation({ userType: type, org: p.org }) }, p);
+      } else {
+        const d = db.depts.find(x => x.id === q.deptId) || fail('กรุณาเลือกหน่วยงาน');
+        fields = { deptId: d.id, deptName: d.name, phone: '', org: '', faculty: '', hostDeptId: '', hostDeptName: '', hostDetail: '', periodStart: '', periodEnd: '' };
+      }
+      const oldId = u.employeeId, oldType = u.userType || 'staff';
+      const newId = ext ? (wasExt ? oldId : 'X' + Math.random().toString(36).slice(2, 9).toUpperCase().padEnd(7, '0'))
+        : checkId(q.newEmployeeId || (wasExt ? '' : oldId));
+      const idChanged = newId !== oldId, typeChanged = type !== oldType;
+      const wasAdmin = db.admins.includes(oldId);
+      if (oldId === me.employeeId && (idChanged || typeChanged)) fail('ไม่สามารถเปลี่ยนประเภทหรือรหัสของบัญชีตนเองได้ (ให้ผู้ดูแลคนอื่นดำเนินการ)');
+      if (wasAdmin && ext) fail('บัญชีนี้เป็นผู้ดูแลระบบ ต้องถอนสิทธิ์ผู้ดูแลก่อน จึงย้ายเป็นบุคคลภายนอกได้');
+      if (idChanged && db.users.some(x => x.employeeId === newId)) fail('รหัส ' + newId + ' มีบัญชีอยู่แล้ว — ตรวจสอบว่าเป็นบัญชีซ้ำของคนเดียวกันหรือไม่', 'HAS_ACCOUNT');
+      if (email && db.users.some(x => x !== u && normEmail(x.email) === email)) fail('อีเมลนี้ถูกใช้กับบัญชีอื่นแล้ว', 'EMAIL_TAKEN');
+      let moved = 0;
+      if (idChanged || typeChanged || q.applyToHistory === true) {
+        db.regs.forEach(x => {
+          if (x.employeeId !== oldId || !sinceOk(x, u)) return;
+          Object.assign(x, { employeeId: newId, name, deptId: fields.deptId, deptName: fields.deptName, participantType: type });
+          moved += 1;
+        });
+      }
+      Object.assign(u, fields, { employeeId: newId, userType: type, name, email });
+      if (wasAdmin && idChanged) db.admins = db.admins.map(id => (id === oldId ? newId : id));
+      return { user: adminUserView(db, u, me), moved, loginChanged: idChanged || ext !== wasExt };
+    },
     adminReviewUser: (db, r) => {
       const me = needAdmin(db, r.token);
       const id = String(r.employeeId || '').trim().toUpperCase();

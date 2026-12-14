@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.9.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.11.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -110,11 +110,11 @@
 
   /* ประเภทผู้ใช้ — ให้ตรงกับ USER_TYPES ใน Api.gs */
   const USER_TYPES = [
-    { id: 'staff', label: 'พนักงาน/เจ้าหน้าที่', short: 'พนักงาน', icon: 'shield', desc: 'บุคลากรของโรงพยาบาล ใช้รหัสพนักงาน 7 หลัก' },
-    { id: 'public', label: 'ประชาชนทั่วไป', short: 'ประชาชน', icon: 'users', desc: 'ผู้ที่สนใจร่วมกิจกรรมสิ่งแวดล้อมของโรงพยาบาล' },
-    { id: 'volunteer', label: 'จิตอาสาภายนอก รพ.', short: 'จิตอาสา', icon: 'leaf', desc: 'อาสาสมัคร กลุ่ม มูลนิธิ หรือชมรมจากภายนอก' },
-    { id: 'intern', label: 'นักศึกษาฝึกงาน', short: 'นักศึกษา', icon: 'book', desc: 'นักศึกษาที่ฝึกงาน/ฝึกปฏิบัติในโรงพยาบาล' },
-    { id: 'contractor', label: 'บริษัทผู้รับจ้าง', short: 'ผู้รับจ้าง', icon: 'award', desc: 'พนักงานของบริษัทที่รับจ้างงานในโรงพยาบาล' }
+    { id: 'staff', label: 'พนักงาน/เจ้าหน้าที่', short: 'พนักงาน', icon: 'shield', desc: 'เฉพาะบุคลากรของโรงพยาบาลที่มีรหัสพนักงาน 7 หลัก' },
+    { id: 'public', label: 'ประชาชนทั่วไป', short: 'ประชาชน', icon: 'users', desc: 'ผู้ที่สนใจร่วมกิจกรรม · สมัครด้วยอีเมล' },
+    { id: 'volunteer', label: 'จิตอาสาภายนอก รพ.', short: 'จิตอาสา', icon: 'leaf', desc: 'อาสาสมัคร กลุ่ม มูลนิธิ ชมรม · สมัครด้วยอีเมล' },
+    { id: 'intern', label: 'นักศึกษาฝึกงาน', short: 'นักศึกษา', icon: 'book', desc: 'ฝึกงาน/ฝึกปฏิบัติใน รพ. · สมัครด้วยอีเมล + ระบุที่ฝึกงาน' },
+    { id: 'contractor', label: 'บริษัทผู้รับจ้าง', short: 'ผู้รับจ้าง', icon: 'award', desc: 'พนักงานบริษัทที่รับจ้างใน รพ. (แม่บ้าน รปภ. ฯลฯ) · สมัครด้วยอีเมล + ระบุที่ปฏิบัติงาน' }
   ];
   const utInfo = (id) => USER_TYPES.find((t) => t.id === id) || USER_TYPES[0];
   const isExternalUser = (u) => !!(u && u.userType && u.userType !== 'staff');
@@ -1349,6 +1349,7 @@
         <p class="page-sub">เพิ่ม/แก้ไขกิจกรรม ดูรายชื่อผู้ลงทะเบียน เช็คอินแทน และดาวน์โหลด QR / โปสเตอร์</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-ghost" data-action="admPending">${ic('user')} ตรวจสอบบัญชีใหม่${adm.data && adm.data.stats.pendingUsers ? ` <span class="pill pill-warn" style="margin-left:4px">${adm.data.stats.pendingUsers}</span>` : ''}</button>
+        <button class="btn btn-ghost" data-action="admUsers">${ic('users')} จัดการบัญชีผู้ใช้</button>
         <button class="btn btn-ghost btn-vis" data-action="admVis">${ic('eye')} กำหนดการมองเห็นกิจกรรม</button>
         <button class="btn btn-ghost" data-action="admAdmins">${ic('shield')} ผู้ดูแลระบบ</button>
         <button class="btn btn-primary" data-action="admNew">${ic('plus')} เพิ่มกิจกรรม</button>
@@ -3219,7 +3220,7 @@
       const period = x.periodStart || x.periodEnd ? `${x.periodStart ? fmtD(x.periodStart) : '?'} – ${x.periodEnd ? fmtD(x.periodEnd) : '?'}` : '';
       return `<div class="pend-kv">${kv('อีเมล (ใช้เข้าสู่ระบบ)', x.email)}${kv('โทร', x.phone)}
         ${kv(t === 'intern' ? 'สถาบัน' : t === 'contractor' ? 'บริษัท' : 'กลุ่ม/องค์กร', x.org)}${kv('คณะ/สาขา', x.faculty)}
-        ${kv(t === 'intern' ? 'ฝึกงานที่' : 'ปฏิบัติงานที่', x.hostDeptName)}${kv(t === 'intern' ? 'ช่วงฝึกงาน' : 'ช่วงสัญญา', period)}</div>`;
+        ${kv(t === 'intern' ? 'ฝึกงานที่' : 'ปฏิบัติงานที่', [x.hostDeptName, x.hostDetail].filter(Boolean).join(' · '))}${kv(t === 'intern' ? 'ช่วงฝึกงาน' : 'ช่วงสัญญา', period)}</div>`;
     };
     openModal(`
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
@@ -3235,8 +3236,9 @@
             ${detail(x)}
             ${(x.pendingRegistrations || []).length ? `<small style="display:block;color:var(--warn-fg)">${ic('calendar', 'ic-sm')} ลงทะเบียนระหว่างรอ ${x.pendingRegistrations.length} กิจกรรม: ${x.pendingRegistrations.map(esc).join(', ')}</small>` : ''}
             <small class="muted" style="display:block">สมัครเมื่อ ${esc(x.createdAt || '-')}</small></div>
-          <div style="display:flex;gap:6px">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn btn-primary btn-sm" data-action="admReview" data-ok="1" data-emp="${esc(x.employeeId)}">${ic('check', 'ic-sm')} อนุมัติ</button>
+            <button class="btn btn-ghost btn-sm" data-action="admEditUser" data-from="pending" data-emp="${esc(x.employeeId)}" title="แก้ข้อมูล หรือย้ายประเภทกรณีสมัครผิด">${ic('edit', 'ic-sm')} แก้ไข/ย้ายประเภท</button>
             <button class="btn btn-ghost btn-sm" data-action="admReview" data-ok="0" data-emp="${esc(x.employeeId)}">ไม่อนุมัติ</button>
           </div>
         </div>`).join('') : `<p class="muted" style="text-align:center;padding:24px 0">ไม่มีบัญชีที่รอตรวจสอบ</p>`}</div>`, 'wide');
@@ -3279,6 +3281,161 @@
     catch (e) { toast(e.message, 'err'); }
   }
 
+  /* ---------- จัดการบัญชีผู้ใช้: ค้นหา แก้ไข ย้ายประเภท (v2.11) ----------
+   * กรณีสมัครผิด เช่น บริษัทผู้รับจ้างสมัครเป็น "พนักงาน" ด้วยรหัส 7 หลัก → ผู้ดูแลย้ายเป็น "บริษัทผู้รับจ้าง"
+   * ระบบออกรหัสสมาชิกใหม่ เปลี่ยนเป็นเข้าสู่ระบบด้วยอีเมล และย้ายประวัติการลงทะเบียนตามไปให้ */
+  async function openUsersModal(reload) {
+    if (reload || !adm.users) {
+      openModal(`<div style="text-align:center;padding:30px 0"><span class="spinner" style="color:var(--brand-500)"></span></div>`, 'wide');
+      try { adm.users = await api('adminUsers'); } catch (e) { closeModal(); toast(e.message, 'err'); return; }
+    }
+    const list = adm.users;
+    const counts = {};
+    list.forEach((x) => { counts[x.userType || 'staff'] = (counts[x.userType || 'staff'] || 0) + 1; });
+    const f = adm.usrFilter || 'all';
+    openModal(`
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div><h3>จัดการบัญชีผู้ใช้</h3><p class="muted" style="margin:2px 0 0;font-size:13.5px">ค้นหาและแก้ไขข้อมูล หรือ <b>ย้ายประเภท</b> กรณีสมัครผิด (เช่น บริษัทผู้รับจ้างที่สมัครเป็นพนักงาน) — ประวัติการลงทะเบียนย้ายตามให้อัตโนมัติ</p></div>
+        <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
+      </div>
+      <div class="usr-tools">
+        <input class="input" id="usr-q" type="search" placeholder="ค้นหา ชื่อ / รหัส / อีเมล / หน่วยงาน / บริษัท" value="${esc(adm.usrQ || '')}" autocomplete="off">
+        <select class="input" id="usr-status" style="flex:none;width:auto">
+          ${[['all', 'ทุกสถานะ'], ['pending', 'รออนุมัติ'], ['approved', 'อนุมัติแล้ว']].map(([k, l]) => `<option value="${k}" ${(adm.usrStatus || 'all') === k ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+      </div>
+      <div class="seg" style="margin-top:10px;flex-wrap:wrap">${[{ id: 'all', short: 'ทั้งหมด' }].concat(USER_TYPES.filter((t) => counts[t.id]))
+        .map((t) => `<button class="${f === t.id ? 'on' : ''}" data-action="usrFilter" data-v="${t.id}">${esc(t.short)} <span class="muted">${t.id === 'all' ? list.length : counts[t.id]}</span></button>`).join('')}</div>
+      <div class="admin-list usr-list" id="usr-list"></div>`, 'wide');
+    const q = document.getElementById('usr-q');
+    const st = document.getElementById('usr-status');
+    const draw = () => { adm.usrQ = q.value; adm.usrStatus = st.value; document.getElementById('usr-list').innerHTML = usersListHtml(); };
+    q.addEventListener('input', draw);
+    st.addEventListener('change', draw);
+    draw();
+    if (!('ontouchstart' in window)) q.focus();
+  }
+
+  function usersListHtml() {
+    const f = adm.usrFilter || 'all';
+    const s = adm.usrStatus || 'all';
+    const words = String(adm.usrQ || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = (adm.users || []).filter((x) => (f === 'all' || (x.userType || 'staff') === f) && (s === 'all' || x.status === s) &&
+      words.every((w) => [x.name, x.employeeId, x.email, x.deptName, x.org, x.hostDeptName, x.hostDetail, x.phone].join(' ').toLowerCase().includes(w)));
+    if (!shown.length) return `<p class="muted" style="text-align:center;padding:24px 0">ไม่พบบัญชีที่ตรงกับการค้นหา</p>`;
+    const max = 200;
+    return shown.slice(0, max).map((x) => {
+      const ext = x.userType && x.userType !== 'staff';
+      const host = [x.hostDeptName, x.hostDetail].filter(Boolean).join(' · ');
+      return `<div class="admin-item">
+        <span class="avatar">${esc(initials(x.name || '?'))}</span>
+        <div style="flex:1;min-width:220px"><b>${esc(x.name || '-')}</b>
+          <span class="pill ${ext ? 'pill-info' : 'pill-soft'}">${ic(utInfo(x.userType).icon, 'ic-sm')} ${esc(utInfo(x.userType).label)}</span>
+          ${x.status === 'pending' ? '<span class="pill pill-warn">รออนุมัติ</span>' : ''}
+          ${x.isAdmin ? `<span class="pill pill-info">${ic('shield', 'ic-sm')} ผู้ดูแล</span>` : ''}${x.isMe ? ' <span class="pill pill-ok">คุณ</span>' : ''}
+          ${x.hasPassword ? '' : '<span class="pill pill-soft">รอตั้งรหัสผ่านใหม่</span>'}
+          <div class="pend-kv">
+            <span><small class="muted">เข้าสู่ระบบด้วย</small> ${esc(ext ? (x.email || '-') : x.employeeId)}</span>
+            <span><small class="muted">${ext ? 'สังกัด' : 'หน่วยงาน'}</small> ${esc(x.deptName || '-')}</span>
+            ${host ? `<span><small class="muted">${x.userType === 'intern' ? 'ฝึกงานที่' : 'ปฏิบัติงานที่'}</small> ${esc(host)}</span>` : ''}
+            ${!ext && x.email ? `<span><small class="muted">อีเมล</small> ${esc(x.email)}</span>` : ''}
+            ${x.phone ? `<span><small class="muted">โทร</small> ${esc(x.phone)}</span>` : ''}
+          </div>
+          <small class="muted" style="display:block">ลงทะเบียนกิจกรรม ${x.regCount || 0} รายการ · สมัครเมื่อ ${esc(x.createdAt || '-')}${x.lastLoginAt ? ' · เข้าใช้ล่าสุด ' + esc(x.lastLoginAt) : ''}</small>
+        </div>
+        <button class="btn btn-ghost btn-sm" data-action="admEditUser" data-emp="${esc(x.employeeId)}">${ic('edit', 'ic-sm')} แก้ไข / ย้ายประเภท</button>
+      </div>`;
+    }).join('') + (shown.length > max ? `<p class="muted" style="text-align:center;font-size:13px">แสดง ${max} จาก ${shown.length} บัญชี — พิมพ์ค้นหาเพื่อจำกัดผลลัพธ์</p>` : '');
+  }
+
+  async function openEditUser(emp, from) {
+    adm.usrFrom = from || 'users';
+    const x = (adm.users || []).find((u) => u.employeeId === emp) || (adm.pending || []).find((u) => u.employeeId === emp);
+    if (!x) { toast('ไม่พบบัญชีนี้ กรุณาโหลดรายการใหม่', 'err'); return; }
+    let depts;
+    try { depts = await loadDepts(); } catch (e) { toast(e.message, 'err'); return; }
+    const back = () => (adm.usrFrom === 'pending' ? openPendingUsers() : openUsersModal(true));
+    const origType = x.userType || 'staff';
+    const origExt = origType !== 'staff';
+    openModal(`
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div><h3>แก้ไขบัญชี / ย้ายประเภท</h3><p class="muted" style="margin:2px 0 0;font-size:13.5px">${esc(x.name)} · ปัจจุบัน <b>${esc(utInfo(origType).label)}</b> · ${origExt ? 'อีเมล ' + esc(x.email || '-') : 'รหัส ' + esc(x.employeeId)}</p></div>
+        <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
+      </div>
+      <form id="eu-form" style="margin-top:14px" novalidate>
+        <div class="form-error" id="eu-err"></div>
+        <div class="field"><label>ประเภทผู้ใช้ *</label><select class="input" name="userType">
+          ${USER_TYPES.map((t) => `<option value="${t.id}" ${t.id === origType ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></div>
+        <div id="eu-move"></div>
+        <div class="field"><label>ชื่อ-นามสกุล *</label><input class="input" name="name" maxlength="120" value="${esc(x.name || '')}"></div>
+        <div id="eu-dyn"></div>
+        <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="euBack">ย้อนกลับ</button><button class="btn btn-primary">${ic('check', 'ic-sm')} บันทึก</button></div>
+      </form>`, 'wide');
+    adm.euBack = back;
+    const form = document.getElementById('eu-form');
+    // เก็บค่าที่กรอกไว้ เมื่อสลับประเภทไปมาจะไม่หาย
+    const vals = Object.assign({}, x, { newEmployeeId: origExt ? '' : x.employeeId, hostDeptId: x.hostDeptId || (origExt ? '' : x.deptId) });
+    const keep = () => ['email', 'newEmployeeId', 'deptId', 'phone', 'org', 'faculty', 'hostDeptId', 'hostDetail', 'periodStart', 'periodEnd']
+      .forEach((n) => { if (form[n]) vals[n] = form[n].value; });
+    const draw = () => {
+      const type = form.userType.value;
+      const ext = type !== 'staff';
+      const typeChanged = type !== origType;
+      const crossing = ext !== origExt;
+      document.getElementById('eu-move').innerHTML = typeChanged ? `<div class="usr-move">${ic('info', 'ic-sm')}
+        ย้ายจาก <b>${esc(utInfo(origType).label)}</b> → <b>${esc(utInfo(type).label)}</b>
+        · ประวัติการลงทะเบียน <b>${x.regCount != null ? x.regCount + ' รายการ' : 'ทั้งหมด'}</b> จะย้ายตามไป${x.status === 'pending' ? ' (บัญชีรออนุมัติ: เฉพาะรายการที่ลงหลังวันสมัคร)' : ''}
+        ${crossing ? `<br>${ext ? 'ระบบจะออกรหัสสมาชิกใหม่ และผู้ใช้ต้อง <b>เข้าสู่ระบบด้วยอีเมล</b> แทนรหัสพนักงาน' : 'ผู้ใช้ต้อง <b>เข้าสู่ระบบด้วยรหัสพนักงาน 7 หลัก</b> แทนอีเมล'} (รหัสผ่านเดิม) — ระบบส่งอีเมลแจ้งผู้ใช้ให้ถ้ามีอีเมล` : ''}
+        <label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;font-weight:600"><input type="checkbox" name="confirmMove" style="width:17px;height:17px;flex:none"> ยืนยันย้ายประเภทบัญชีนี้ (บันทึกใน AuditLog)</label></div>` : '';
+      document.getElementById('eu-dyn').innerHTML = ext ? `
+        <div class="field"><label>อีเมล * <small class="muted">(ใช้เป็นชื่อเข้าสู่ระบบ)</small></label><input class="input" name="email" type="email" value="${esc(vals.email || '')}" placeholder="name@example.com"></div>
+        ${extFieldsHtml(type, depts, vals)}` : `
+        <div class="field"><label>รหัสพนักงาน (7 หลัก) *</label><input class="input code" name="newEmployeeId" inputmode="numeric" maxlength="7" placeholder="0000000" value="${esc(vals.newEmployeeId || '')}">
+          ${origExt ? '' : '<span class="hint" style="font-size:12.5px;color:var(--muted)">แก้ได้กรณีกรอกรหัสพนักงานผิด — ประวัติลงทะเบียนจะย้ายไปรหัสใหม่</span>'}</div>
+        <div class="field"><label>หน่วยงาน *</label><select class="input" name="deptId">${deptOptions(depts, vals.deptId || '')}</select></div>
+        <div class="field"><label>อีเมล (ไม่บังคับ)</label><input class="input" name="email" type="email" value="${esc(vals.email || '')}"></div>`;
+      if (!typeChanged) {
+        document.getElementById('eu-dyn').insertAdjacentHTML('beforeend', `<label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;font-size:13.5px;cursor:pointer">
+          <input type="checkbox" name="applyToHistory" style="margin-top:3px;width:17px;height:17px;flex:none">
+          <span>ปรับชื่อ/หน่วยงานในประวัติการลงทะเบียนเดิม (${x.regCount || 0} รายการ) ให้ตรงด้วย <small class="muted">— ใช้เมื่อข้อมูลเดิมกรอกผิด (ถ้าย้ายหน่วยงานจริง ไม่ต้องติ๊ก)</small></span></label>`);
+      }
+      const idEl = form.newEmployeeId;
+      if (idEl) idEl.addEventListener('input', () => { idEl.value = idEl.value.replace(/\D/g, '').slice(0, 7); });
+    };
+    form.userType.addEventListener('change', () => { keep(); draw(); });
+    draw();
+    bindForm('eu-form', 'eu-err', async (f) => {
+      const type = f.userType.value;
+      const ext = type !== 'staff';
+      const name = f.name.value.trim();
+      if (!name) throw new Error('กรุณากรอกชื่อ-นามสกุล');
+      const email = f.email.value.trim();
+      if (ext && !email) throw new Error('บุคคลภายนอกต้องมีอีเมล (ใช้เป็นชื่อเข้าสู่ระบบ)');
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('รูปแบบอีเมลไม่ถูกต้อง');
+      const body = { employeeId: x.employeeId, userType: type, name, email, applyToHistory: !!(f.applyToHistory && f.applyToHistory.checked) };
+      if (ext) Object.assign(body, readExtFields(type, f));
+      else {
+        if (!/^\d{7}$/.test(f.newEmployeeId.value)) throw new Error('กรุณากรอกรหัสพนักงานให้ครบ 7 หลัก');
+        if (!f.deptId.value) throw new Error('กรุณาเลือกหน่วยงาน');
+        Object.assign(body, { newEmployeeId: f.newEmployeeId.value, deptId: f.deptId.value });
+      }
+      if (type !== origType && !(f.confirmMove && f.confirmMove.checked)) throw new Error('กรุณาติ๊ก "ยืนยันย้ายประเภทบัญชีนี้" ก่อนบันทึก');
+      const r = await api('adminUpdateUser', { user: body });
+      adm.users = null;
+      const u = r.user;
+      if (r.loginChanged) {
+        openModal(`<div style="text-align:center"><div class="success-ic">${ic('check')}</div><h3>ย้ายประเภทบัญชีแล้ว</h3>
+            <p class="muted" style="margin:6px 0 0">${esc(u.name)} · ${esc(u.userTypeLabel)} · ย้ายประวัติ ${r.moved} รายการ</p></div>
+          <div class="tip" style="margin-top:14px">${ic('info')}<div>แจ้งผู้ใช้: ครั้งต่อไปให้ <b>เข้าสู่ระบบด้วย${u.isExternal ? 'อีเมล' : 'รหัสพนักงาน'} ${esc(u.loginId)}</b> และรหัสผ่านเดิม
+            (เลือกแท็บ "${u.isExternal ? 'บุคคลภายนอก' : 'พนักงาน รพ.'}" ที่หน้าเข้าสู่ระบบ)${u.email ? ' — ระบบส่งอีเมลแจ้งแล้ว' : ''}</div></div>
+          <div class="modal-actions"><button class="btn btn-primary" data-action="euBack">ตกลง</button></div>`);
+      } else {
+        toast(`บันทึกแล้ว${r.moved ? ' · ปรับประวัติ ' + r.moved + ' รายการ' : ''}`, 'ok');
+        back();
+      }
+    });
+  }
+
   /* ============================ PROFILE ============================ */
   async function renderProfile() {
     const u = state.user;
@@ -3308,7 +3465,7 @@
           <dt>เบอร์โทรศัพท์</dt><dd>${esc(u.phone || '-')}</dd>
           ${u.userType !== 'public' ? `<dt>${esc(ORG_LABEL[u.userType].replace(' (ถ้ามี)', ''))}</dt><dd>${esc(u.org || '-')}</dd>` : ''}
           ${u.userType === 'intern' ? `<dt>คณะ / สาขา</dt><dd>${esc(u.faculty || '-')}</dd>` : ''}
-          ${HOST_LABEL[u.userType] ? `<dt>${esc(HOST_LABEL[u.userType])}</dt><dd>${esc(u.hostDeptName || '-')}</dd>` : ''}
+          ${HOST_LABEL[u.userType] ? `<dt>${esc(HOST_LABEL[u.userType])}</dt><dd>${esc(u.hostDeptName || '-')}${u.hostDetail ? ' · ' + esc(u.hostDetail) : ''}</dd>` : ''}
           ${HOST_LABEL[u.userType] ? `<dt>${u.userType === 'intern' ? 'ช่วงฝึกงาน' : 'ช่วงสัญญา'}</dt><dd>${esc(period || '-')}</dd>` : ''}` : `
           <dt>หน่วยงาน</dt><dd>${esc(u.deptName || '-')}</dd>
           <dt>อีเมล</dt><dd>${esc(u.email || '-')}</dd>
@@ -3368,11 +3525,12 @@
   function extFieldsHtml(type, depts, v) {
     v = v || {};
     if (!type || type === 'staff') return '';
-    let h = `<div class="field"><label>เบอร์โทรศัพท์มือถือ *</label><input class="input" name="phone" type="tel" inputmode="tel" maxlength="12" autocomplete="tel" placeholder="0812345678" value="${esc(v.phone || '')}"></div>`;
+    let h = `<div class="field"><label>เบอร์โทรศัพท์มือถือ <small class="muted">(ไม่บังคับ)</small></label><input class="input" name="phone" type="tel" inputmode="tel" maxlength="12" autocomplete="tel" placeholder="0812345678" value="${esc(v.phone || '')}"></div>`;
     if (ORG_LABEL[type]) h += `<div class="field"><label>${esc(ORG_LABEL[type])}${type === 'volunteer' ? '' : ' *'}</label><input class="input" name="org" maxlength="150" value="${esc(v.org || '')}" placeholder="${type === 'intern' ? 'เช่น มหาวิทยาลัย…' : type === 'contractor' ? 'เช่น บริษัท … จำกัด' : 'เช่น ชมรมรักษ์สิ่งแวดล้อม…'}"></div>`;
     if (type === 'intern') h += `<div class="field"><label>คณะ / สาขา</label><input class="input" name="faculty" maxlength="150" value="${esc(v.faculty || '')}"></div>`;
     if (HOST_LABEL[type]) {
       h += `<div class="field"><label>${esc(HOST_LABEL[type])} *</label><select class="input" name="hostDeptId">${deptOptions(depts || [], v.hostDeptId || '')}</select></div>
+        <div class="field"><label>จุด/สถานที่ปฏิบัติงานเพิ่มเติม <small class="muted">(ไม่บังคับ)</small></label><input class="input" name="hostDetail" maxlength="150" value="${esc(v.hostDetail || '')}" placeholder="เช่น อาคาร 2 ชั้น 3 / ห้องผ่าตัด / ประจำจุดคัดแยกขยะ"></div>
         <div class="row2">
           <div class="field"><label>${type === 'intern' ? 'วันเริ่มฝึกงาน *' : 'เริ่มสัญญา (ถ้ามี)'}</label><input class="input" type="date" name="periodStart" value="${esc(v.periodStart || '')}"></div>
           <div class="field"><label>${type === 'intern' ? 'วันสิ้นสุดฝึกงาน *' : 'สิ้นสุดสัญญา (ถ้ามี)'}</label><input class="input" type="date" name="periodEnd" value="${esc(v.periodEnd || '')}"></div>
@@ -3383,8 +3541,9 @@
   /** อ่านค่าและตรวจช่องของบุคคลภายนอกจากฟอร์ม */
   function readExtFields(type, f) {
     const g = (n) => (f[n] ? f[n].value.trim() : '');
-    const p = { phone: g('phone').replace(/[\s-]/g, ''), org: g('org'), faculty: g('faculty'), hostDeptId: g('hostDeptId'), periodStart: g('periodStart'), periodEnd: g('periodEnd') };
-    if (!/^0\d{8,9}$/.test(p.phone)) throw new Error('กรุณากรอกเบอร์โทรศัพท์ 9–10 หลัก ขึ้นต้นด้วย 0');
+    const p = { phone: g('phone').replace(/[\s-]/g, ''), org: g('org'), faculty: g('faculty'), hostDeptId: g('hostDeptId'), hostDetail: g('hostDetail'),
+      periodStart: g('periodStart'), periodEnd: g('periodEnd') };
+    if (p.phone && !/^0\d{8,9}$/.test(p.phone)) throw new Error('เบอร์โทรศัพท์ต้องเป็นตัวเลข 9–10 หลัก ขึ้นต้นด้วย 0 (หรือเว้นว่างได้)');
     if ((type === 'intern' || type === 'contractor') && !p.org) throw new Error('กรุณากรอก' + ORG_LABEL[type]);
     if (HOST_LABEL[type] && !p.hostDeptId) throw new Error('กรุณาเลือก' + HOST_LABEL[type]);
     if (type === 'intern' && (!p.periodStart || !p.periodEnd)) throw new Error('กรุณาระบุช่วงวันที่ฝึกงาน');
@@ -3508,12 +3667,19 @@
           <button data-action="authMode" data-v="login">เข้าสู่ระบบ</button>
           <button class="on" data-action="authMode" data-v="signup">สมัครใช้งาน</button>
         </div>
-        <div class="type-picks">${USER_TYPES.map((t) => `
-          <button class="type-pick" data-action="suType" data-v="${t.id}">
-            <span class="tp-ic">${ic(t.icon)}</span>
-            <span class="tp-txt"><b>${esc(t.label)}</b><small>${esc(t.desc)}</small></span>
-            ${ic('chevR', 'ic-sm')}
-          </button>`).join('')}</div>`;
+        ${(() => {
+          const pick = (t) => `
+            <button class="type-pick" data-action="suType" data-v="${t.id}">
+              <span class="tp-ic">${ic(t.icon)}</span>
+              <span class="tp-txt"><b>${esc(t.label)}</b><small>${esc(t.desc)}</small></span>
+              ${ic('chevR', 'ic-sm')}
+            </button>`;
+          return `<p class="type-group">บุคลากรของโรงพยาบาล</p>
+            <div class="type-picks">${pick(USER_TYPES[0])}</div>
+            <p class="type-group">บุคคลภายนอก — สมัครด้วยอีเมลและชื่อ-นามสกุล <b>ไม่ต้องใช้รหัสพนักงาน</b></p>
+            <div class="type-picks">${USER_TYPES.slice(1).map(pick).join('')}</div>
+            <div class="tip warn" style="margin-top:12px">${ic('info')}<div><b>บริษัทผู้รับจ้าง</b> (แม่บ้าน รปภ. ช่าง ฯลฯ) และ <b>นักศึกษาฝึกงาน</b> ที่ปฏิบัติงานใน รพ. ไม่ใช่พนักงานของโรงพยาบาล — กรุณาเลือกประเภทของตนเอง ไม่ใช่ "พนักงาน/เจ้าหน้าที่"</div></div>`;
+        })()}`;
     } else {
       const t = utInfo(suType);
       const ext = suType !== 'staff';
@@ -3523,7 +3689,9 @@
         <p style="margin:6px 0 14px"><span class="pill pill-info">${ic(t.icon, 'ic-sm')} ${esc(t.label)}</span></p>
         <form id="signup-form" novalidate>
           <div class="form-error" id="auth-err"></div>
-          ${ext ? '' : `<div class="field"><label for="su-id">รหัสพนักงาน (7 หลัก)</label>${idInput('su-id', '')}</div>`}
+          ${ext ? '' : `<div class="tip warn" style="margin:0 0 14px">${ic('info')}<div>แบบฟอร์มนี้สำหรับ <b>พนักงานของโรงพยาบาล</b> ที่มีรหัสพนักงาน 7 หลักเท่านั้น — ถ้าเป็นบริษัทผู้รับจ้าง นักศึกษาฝึกงาน จิตอาสา หรือประชาชน
+              <a href="#/login/signup" data-action="authMode" data-v="signup"><b>เลือกประเภทใหม่</b></a> แล้วสมัครด้วยอีเมล</div></div>
+            <div class="field"><label for="su-id">รหัสพนักงาน (7 หลัก)</label>${idInput('su-id', '')}</div>`}
           <div class="field"><label>ชื่อ-นามสกุล *</label><input class="input" name="name" autocomplete="name" maxlength="120" placeholder="เช่น สมชาย ใจดี" required></div>
           ${ext ? `<div class="field"><label>อีเมล * <small class="muted">(ใช้เป็นชื่อเข้าสู่ระบบ และรับแจ้งผลการอนุมัติ)</small></label><input class="input" name="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" required></div>
             <div id="su-ext">${extFieldsHtml(suType, state.depts || [], {})}</div>`
@@ -4058,6 +4226,10 @@
     changePw: () => changePw(),
     privacy: () => openPrivacy(false),
     admPending: () => openPendingUsers(),
+    admUsers: () => openUsersModal(true),
+    usrFilter: (el) => { adm.usrFilter = el.dataset.v; openUsersModal(); },
+    admEditUser: (el) => openEditUser(el.dataset.emp, el.dataset.from),
+    euBack: () => { if (adm.euBack) adm.euBack(); else closeModal(); },
     admReview: (el) => reviewUser(el.dataset.emp, el.dataset.ok === '1'),
     deleteAccount: () => openDeleteAccount(),
     ackNotice: async () => {
