@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.13.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.13.1'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -3501,7 +3501,7 @@
     const f = adm.usrFilter || 'all';
     openModal(`
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
-        <div><h3>จัดการบัญชีผู้ใช้</h3><p class="muted" style="margin:2px 0 0;font-size:13.5px">ค้นหาและแก้ไขข้อมูล หรือ <b>ย้ายประเภท</b> กรณีสมัครผิด (เช่น บริษัทผู้รับจ้างที่สมัครเป็นพนักงาน) — ประวัติการลงทะเบียนย้ายตามให้อัตโนมัติ</p></div>
+        <div><h3>จัดการบัญชีผู้ใช้</h3><p class="muted" style="margin:2px 0 0;font-size:13.5px">ค้นหาและแก้ไขข้อมูล หรือ <b>ย้ายประเภท</b> กรณีสมัครผิด (เช่น บริษัทผู้รับจ้างที่สมัครเป็นพนักงาน) — ประวัติการลงทะเบียนย้ายตามให้อัตโนมัติ · <b>ลบบัญชี</b> ได้เมื่อจำเป็น</p></div>
         <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
       </div>
       <div class="usr-tools">
@@ -3549,9 +3549,52 @@
           </div>
           <small class="muted" style="display:block">ลงทะเบียนกิจกรรม ${x.regCount || 0} รายการ · สมัครเมื่อ ${esc(x.createdAt || '-')}${x.lastLoginAt ? ' · เข้าใช้ล่าสุด ' + esc(x.lastLoginAt) : ''}</small>
         </div>
-        <button class="btn btn-ghost btn-sm" data-action="admEditUser" data-emp="${esc(x.employeeId)}">${ic('edit', 'ic-sm')} แก้ไข / ย้ายประเภท</button>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button class="btn btn-ghost btn-sm" data-action="admEditUser" data-emp="${esc(x.employeeId)}">${ic('edit', 'ic-sm')} แก้ไข / ย้ายประเภท</button>
+          ${x.isMe ? '' : x.isAdmin
+            ? `<button class="btn btn-ghost btn-sm" disabled title="ต้องถอนสิทธิ์ผู้ดูแลก่อน จึงจะลบบัญชีได้">${ic('trash', 'ic-sm')} ลบบัญชี</button>`
+            : `<button class="btn btn-danger btn-sm" data-action="admDeleteUser" data-emp="${esc(x.employeeId)}">${ic('trash', 'ic-sm')} ลบบัญชี</button>`}
+        </div>
       </div>`;
     }).join('') + (shown.length > max ? `<p class="muted" style="text-align:center;font-size:13px">แสดง ${max} จาก ${shown.length} บัญชี — พิมพ์ค้นหาเพื่อจำกัดผลลัพธ์</p>` : '');
+  }
+
+  /** ผู้ดูแลลบบัญชีสมาชิก: ต้องใส่เหตุผล + ติ๊กยืนยัน — ยกเลิกรายการที่ยังไม่ถึงวัน และปกปิดตัวตนในประวัติ */
+  function openDeleteUser(emp) {
+    const x = (adm.users || []).find((u) => u.employeeId === emp);
+    if (!x) { toast('ไม่พบบัญชีนี้ กรุณาโหลดรายการใหม่', 'err'); return; }
+    const ext = x.userType && x.userType !== 'staff';
+    const pending = x.status === 'pending';
+    openModal(`<h3>ลบบัญชีสมาชิก?</h3>
+      <p style="margin:8px 0 0"><b>${esc(fullName(x))}</b> · ${esc(utInfo(x.userType).label)} · ${ext ? 'อีเมล ' + esc(x.email || '-') : 'รหัส ' + esc(x.employeeId)}</p>
+      <p class="muted" style="margin:2px 0 0;font-size:13.5px">${esc(x.deptName || '-')} · ลงทะเบียนกิจกรรม ${x.regCount || 0} รายการ</p>
+      <div class="tip warn" style="margin:12px 0">${ic('alert')}<div>การลบ<b>ย้อนกลับไม่ได้</b> ระบบจะ
+        <ul style="margin:6px 0 0;padding-left:18px">
+          <li>ลบบัญชี — ผู้ใช้เข้าสู่ระบบไม่ได้อีก (สมัครใหม่ได้)</li>
+          <li>ยกเลิกการลงทะเบียน${pending ? 'ที่ลงระหว่างรออนุมัติ' : 'กิจกรรมที่ยังไม่ถึงวัน'} (ที่ยังไม่เช็คอิน)</li>
+          ${pending ? '<li>ไม่แตะประวัติก่อนวันสมัคร (อาจเป็นของเจ้าของรหัสตัวจริง)</li>' : '<li>ปกปิดชื่อในประวัติที่ผ่านมา — ยังนับเป็นสถิติได้ แต่ระบุตัวบุคคลไม่ได้</li>'}
+          ${x.email ? '<li>ส่งอีเมลแจ้งผู้ใช้พร้อมเหตุผล</li>' : ''}
+        </ul></div></div>
+      ${!ext ? '<p class="muted" style="font-size:13px;margin:0 0 10px">ถ้าแค่สมัครผิดประเภทหรือกรอกข้อมูลผิด ให้ใช้ "แก้ไข / ย้ายประเภท" แทน — ประวัติจะไม่หาย</p>' : ''}
+      <form id="du-form" novalidate>
+        <div class="form-error" id="du-err"></div>
+        <div class="field"><label>เหตุผลในการลบ * <small class="muted">(บันทึกใน AuditLog${x.email ? ' และแจ้งผู้ใช้' : ''})</small></label>
+          <input class="input" name="reason" maxlength="300" placeholder="เช่น ลาออกแล้ว / บัญชีซ้ำ / สมัครแทนผู้อื่น / เจ้าของบัญชีขอให้ลบ"></div>
+        <label style="display:flex;gap:8px;align-items:center;margin:0 0 6px;cursor:pointer;font-weight:600">
+          <input type="checkbox" name="confirm" style="width:17px;height:17px;flex:none"> ยืนยันลบบัญชีนี้ถาวร</label>
+        <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="euBack">ยกเลิก</button>
+          <button class="btn btn-danger">${ic('trash', 'ic-sm')} ลบบัญชีถาวร</button></div>
+      </form>`);
+    adm.euBack = () => openUsersModal();
+    bindForm('du-form', 'du-err', async (f) => {
+      const reason = f.reason.value.trim();
+      if (!reason) throw new Error('กรุณาระบุเหตุผลในการลบบัญชี');
+      if (!f.confirm.checked) throw new Error('กรุณาติ๊ก "ยืนยันลบบัญชีนี้ถาวร" ก่อน');
+      const r = await api('adminDeleteUser', { employeeId: x.employeeId, reason, confirm: true });
+      adm.users = null; adm.pending = null;
+      toast(`ลบบัญชีแล้ว${r.cancelled ? ' · ยกเลิกการลงทะเบียน ' + r.cancelled + ' รายการ' : ''}${r.anonymized ? ' · ปกปิดประวัติ ' + r.anonymized + ' รายการ' : ''}`, 'ok');
+      openUsersModal();
+    });
   }
 
   async function openEditUser(emp, from) {
@@ -4483,6 +4526,7 @@
     admUsers: () => openUsersModal(true),
     usrFilter: (el) => { adm.usrFilter = el.dataset.v; openUsersModal(); },
     admEditUser: (el) => openEditUser(el.dataset.emp, el.dataset.from),
+    admDeleteUser: (el) => openDeleteUser(el.dataset.emp),
     euBack: () => { if (adm.euBack) adm.euBack(); else closeModal(); },
     admReview: (el) => reviewUser(el.dataset.emp, el.dataset.ok === '1'),
     deleteAccount: () => openDeleteAccount(),

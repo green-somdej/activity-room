@@ -405,6 +405,28 @@
       if (wasAdmin && idChanged) db.admins = db.admins.map(id => (id === oldId ? newId : id));
       return { user: adminUserView(db, u, me), moved, loginChanged: idChanged || ext !== wasExt };
     },
+    adminDeleteUser: (db, r) => {
+      const me = needAdmin(db, r.token);
+      const id = String(r.employeeId || '').trim().toUpperCase();
+      if (!String(r.reason || '').trim()) fail('กรุณาระบุเหตุผลในการลบบัญชี');
+      if (r.confirm !== true) fail('กรุณายืนยันการลบบัญชี');
+      if (id === me.employeeId) fail('ไม่สามารถลบบัญชีของตนเองจากหน้านี้ได้ (ใช้เมนู "บัญชี" → ลบบัญชีและข้อมูลของฉัน)');
+      if (db.admins.includes(id)) fail('บัญชีนี้เป็นผู้ดูแลระบบ ต้องถอนสิทธิ์ผู้ดูแลก่อน จึงจะลบได้');
+      const u = db.users.find(x => x.employeeId === id) || fail('ไม่พบบัญชีนี้ (อาจถูกลบไปแล้ว)');
+      const t = today();
+      const before = db.regs.length;
+      let anonymized = 0;
+      if (u.status === 'pending') {
+        db.regs = db.regs.filter(x => !(x.employeeId === id && sinceOk(x, u) && !x.checkedInAt));
+      } else {
+        db.regs = db.regs.filter(x => !(x.employeeId === id && !x.checkedInAt && x.date >= t));
+        const anon = 'ANON-' + Math.random().toString(16).slice(2, 10).toUpperCase();
+        db.regs.forEach(x => { if (x.employeeId === id) { x.employeeId = anon; x.name = 'ข้อมูลถูกลบตามคำขอ/ครบกำหนด'; anonymized += 1; } });
+      }
+      const cancelled = before - db.regs.length;
+      db.users = db.users.filter(x => x !== u);
+      return { deleted: true, anonymized, cancelled };
+    },
     adminReviewUser: (db, r) => {
       const me = needAdmin(db, r.token);
       const id = String(r.employeeId || '').trim().toUpperCase();
