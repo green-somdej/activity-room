@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.13.2'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.13.3'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -1535,8 +1535,19 @@
         show: o.show, logo: o.logo, fillNames: o.fillNames, extPage: o.extPage });
       o.logoSrc = !o.show.logo ? '' : o.logo === 'custom' ? uploaded : await logoDataUrl(SIGN_LOGOS[o.logo]);
       if (o.show.logo && !o.logoSrc) throw new Error('โหลดไฟล์โลโก้ไม่ได้ (' + SIGN_LOGOS[o.logo] + ') — ตรวจว่าอัปโหลดไฟล์ขึ้นเว็บแล้ว หรือเลือก "อัปโหลดโลโก้เอง"');
-      printHtml(signSheetHtml(a, adm.reg.registrants, o));
+      // โหลดรายชื่อใหม่ทุกครั้งก่อนพิมพ์ — ได้ชื่อ/คำนำหน้า/หน่วยงานล่าสุดจากบัญชี (ไม่ใช้รายการที่เปิดค้างไว้)
+      let regs = [];
+      if (o.fillNames) {
+        const fresh = await api('adminRegistrants', { activityId: a.id });
+        if (adm.reg && adm.reg.activity && adm.reg.activity.id === a.id) adm.reg = fresh;
+        regs = fresh.registrants || [];
+      }
+      printHtml(signSheetHtml(a, regs, o));
       closeModal();
+      // Api.gs เวอร์ชันใหม่ส่ง baseName มากับทุกรายการ — ไม่มี = หลังบ้านยังไม่ได้ Deploy เวอร์ชันที่เชื่อมชื่อกับบัญชี
+      if (regs.length && !regs.some((x) => 'baseName' in x)) {
+        toast('หลังบ้าน (Api.gs) ยังเป็นเวอร์ชันเก่า — ชื่อในใบลงทะเบียนเป็นชื่อ ณ วันที่ลงทะเบียน กรุณา Deploy Api.gs เป็น New version', 'err');
+      }
     });
   }
 
@@ -3754,7 +3765,14 @@
         </div>
         ${DEMO ? `<div style="margin-top:16px"><button class="btn btn-ghost btn-sm" data-action="resetDemo">ล้างข้อมูลโหมดสาธิต</button></div>` : ''}
       </section>
-      <div class="footer">Green Somdej · เวอร์ชันเว็บแอป ${APP_VERSION}${DEMO ? ' · โหมดสาธิต' : ''}</div>`;
+      <div class="footer">Green Somdej · เวอร์ชันเว็บแอป ${APP_VERSION}${DEMO ? ' · โหมดสาธิต' : ''}${u.isAdmin && !DEMO ? ' · <span id="api-ver">หลังบ้าน …</span>' : ''}</div>`;
+    // ผู้ดูแล: แสดงเวอร์ชัน Api.gs ที่ Deploy อยู่ (ไม่มีเลขเวอร์ชัน = ยังเป็นเวอร์ชันก่อน 2.13.3)
+    if (u.isAdmin && !DEMO) {
+      api('ping').then((p) => {
+        const el = document.getElementById('api-ver');
+        if (el) el.innerHTML = p && p.version ? `หลังบ้าน (Api.gs) ${esc(p.version)}` : '<b style="color:var(--danger,#c62828)">หลังบ้าน (Api.gs) เวอร์ชันเก่า — กรุณา Deploy New version</b>';
+      }).catch(() => {});
+    }
   }
 
   function platformsHtml() {
