@@ -205,6 +205,15 @@
       phone: u.phone || '', org: u.org || '', faculty: u.faculty || '', hostDeptId: u.hostDeptId || '', hostDeptName: u.hostDeptName || '',
       hostDetail: u.hostDetail || '', periodStart: u.periodStart || '', periodEnd: u.periodEnd || '' };
   };
+  /** ปรับรายการที่ยังไม่ถึงวัน/ยังไม่เช็คอิน ให้ชื่อและหน่วยงานตรงกับบัญชี (เหมือน syncUpcomingRegistrations_) */
+  const syncUpcoming = (db, u) => {
+    const t = today(); const p = pub(u);
+    db.regs.forEach(x => {
+      if (x.employeeId === u.employeeId && !x.checkedInAt && x.date >= t && (u.status !== 'pending' || sinceOk(x, u))) {
+        Object.assign(x, { name: fullName(u), deptId: u.deptId, deptName: p.deptName });
+      }
+    });
+  };
   const adminUserView = (db, u, me) => Object.assign(pub(u), { isMe: !!me && u.employeeId === me.employeeId, hasPassword: !!u.password,
     createdAt: u.createdAt || '', createdSort: u.createdTs || 0, lastLoginAt: u.lastLoginAt || '',
     regCount: db.regs.filter(x => x.employeeId === u.employeeId).length });
@@ -259,8 +268,17 @@
   }
   function registrants(db, id) {
     const a = db.acts.find(x => x.id === id) || fail('ไม่พบกิจกรรมนี้ในระบบ', 'NOT_FOUND');
-    const list = db.regs.filter(r => r.activityId === id).map(r => ({
-      regId: r.regId, employeeId: r.employeeId, name: r.name, deptId: r.deptId || '', deptName: r.deptName,
+    const t = today();
+    const list = db.regs.filter(r => r.activityId === id).map(r => {
+      // เชื่อมกับบัญชีปัจจุบัน (เหมือน Api.gs): ชื่อล่าสุดเสมอ, หน่วยงานล่าสุดเฉพาะรายการที่ยังไม่ถึงวัน
+      const acc = db.users.find(u => u.employeeId === r.employeeId);
+      const linked = acc && (acc.status !== 'pending' || sinceOk(r, acc));
+      const upcoming = !r.checkedInAt && r.date >= t;
+      const p = linked ? pub(acc) : null;
+      return Object.assign({}, r, linked ? { name: fullName(acc), prefix: cleanPrefix(acc.prefix), baseName: acc.name } : {},
+        linked && upcoming ? { deptId: acc.deptId, deptName: p.deptName } : {});
+    }).map(r => ({
+      regId: r.regId, employeeId: r.employeeId, name: r.name, prefix: r.prefix || '', baseName: r.baseName || '', deptId: r.deptId || '', deptName: r.deptName,
       participantType: r.participantType || 'staff', participantTypeLabel: typeLabel(r.participantType || 'staff'),
       slotId: r.slotId, slotLabel: r.slotLabel, date: r.date, registeredAt: r.registeredAt,
       source: r.source || 'ลงทะเบียนผ่านแอป', checkedIn: !!r.checkedInAt, checkedInAt: r.checkedInAt,
@@ -402,6 +420,7 @@
         });
       }
       Object.assign(u, fields, { employeeId: newId, userType: type, name, email, prefix: cleanPrefix(q.prefix) });
+      if (!moved) syncUpcoming(db, u);
       if (wasAdmin && idChanged) db.admins = db.admins.map(id => (id === oldId ? newId : id));
       return { user: adminUserView(db, u, me), moved, loginChanged: idChanged || ext !== wasExt };
     },
@@ -466,6 +485,7 @@
         if (email && db.users.some(x => x !== u && normEmail(x.email) === email)) fail('อีเมลนี้ถูกใช้กับบัญชีอื่นแล้ว', 'EMAIL_TAKEN');
         Object.assign(u, { name: r.name.trim(), deptId: dept.id, deptName: dept.name, email });
       }
+      syncUpcoming(db, u);
       return pub(u);
     },
     changePassword: (db, r) => {

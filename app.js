@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.13.1'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.13.2'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -1557,10 +1557,12 @@
     const list = o.fillNames ? regs.filter((x) => o.slot === 'all' || x.slotId === o.slot) : [];
     const isExt = (x) => (x.participantType || 'staff') !== 'staff';
     const byDept = {};
-    list.filter((x) => !isExt(x)).forEach((x) => { const d = clean(x.deptName) || '-'; (byDept[d] = byDept[d] || []).push({ name: clean(x.name), dept: d, id: x.employeeId || '' }); });
+    // ชื่อจากบัญชีปัจจุบัน (prefix + baseName จากเซิร์ฟเวอร์) ถ้าไม่มีบัญชีผูกอยู่ใช้ชื่อในรายการลงทะเบียน แล้วแยกคำนำหน้าด้วย PRE
+    const person = (x, dept, id) => (x.baseName ? { pre: clean(x.prefix), name: clean(x.baseName), dept, id } : { name: clean(x.name), dept, id });
+    list.filter((x) => !isExt(x)).forEach((x) => { const d = clean(x.deptName) || '-'; (byDept[d] = byDept[d] || []).push(person(x, d, x.employeeId || '')); });
     const depts = Object.keys(byDept).sort((p, q) => p.localeCompare(q, 'th'));
     depts.forEach((d) => byDept[d].sort((p, q) => p.name.replace(PRE, '').localeCompare(q.name.replace(PRE, ''), 'th')));
-    const ext = list.filter(isExt).map((x) => ({ name: clean(x.name), dept: clean(x.deptName).replace(/^[^·]+·\s*/, '') || utInfo(x.participantType).label, id: '' }))
+    const ext = list.filter(isExt).map((x) => person(x, clean(x.deptName).replace(/^[^·]+·\s*/, '') || utInfo(x.participantType).label, ''))
       .sort((p, q) => (p.dept + p.name).localeCompare(q.dept + q.name, 'th'));
     const pages = [];
     const chunk = (rows, head) => { for (let i = 0; i < Math.max(rows.length, 1); i += N) pages.push(Object.assign({ rows: rows.slice(i, i + N) }, head)); };
@@ -1590,7 +1592,11 @@
         <tbody>${Array.from({ length: N }, (_, i) => {
           const r = p.rows[i];
           let pre = '', name = '';
-          if (r) { name = r.name; const m = PRE.exec(name); if (m) { pre = m[1]; name = name.slice(m[0].length); } }
+          if (r) {
+            name = r.name;
+            if (r.pre != null) pre = r.pre;
+            else { const m = PRE.exec(name); if (m) { pre = m[1]; name = name.slice(m[0].length); } }
+          }
           const no = o.layout === 'flow' ? ++seq : i + 1;
           const val = { no, prefix: pre, name, empId: r ? r.id : '', dept: r ? r.dept : '' };
           return `<tr>${cols.map((c) => `<td${c.id === 'no' || c.id === 'prefix' || c.id === 'empId' ? ' class="c"' : ''}>${esc(val[c.id] != null ? val[c.id] : '')}</td>`).join('')}</tr>`;
