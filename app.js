@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.12.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.12.1'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -1533,10 +1533,21 @@
       if (o.logo === 'custom') LS.set('gs_sign_logo_img', uploaded);
       LS.set('gs_sign_opts', { staffLabel: o.staffLabel, layout: o.layout, blank: o.blank, rows: o.rows, cols: o.cols, customCol: o.customCol,
         show: o.show, logo: o.logo, fillNames: o.fillNames, extPage: o.extPage });
-      o.logoSrc = !o.show.logo ? '' : o.logo === 'custom' ? uploaded : new URL(SIGN_LOGOS[o.logo], location.href).href;
+      o.logoSrc = !o.show.logo ? '' : o.logo === 'custom' ? uploaded : await logoDataUrl(SIGN_LOGOS[o.logo]);
+      if (o.show.logo && !o.logoSrc) throw new Error('โหลดไฟล์โลโก้ไม่ได้ (' + SIGN_LOGOS[o.logo] + ') — ตรวจว่าอัปโหลดไฟล์ขึ้นเว็บแล้ว หรือเลือก "อัปโหลดโลโก้เอง"');
       printHtml(signSheetHtml(a, adm.reg.registrants, o));
       closeModal();
     });
+  }
+
+  /** โหลดโลโก้แล้วฝังเป็น data URL ในหน้าพิมพ์ (ไม่ต้องรอโหลดรูปใน iframe) — โหลดไม่ได้คืน '' */
+  async function logoDataUrl(path) {
+    try {
+      const res = await fetch(new URL(path, location.href).href, { cache: 'no-cache' });
+      if (!res.ok) return '';
+      const blob = await res.blob();
+      return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(''); fr.readAsDataURL(blob); });
+    } catch (e) { return ''; }
   }
 
   function signSheetHtml(a, regs, o) {
@@ -1568,7 +1579,7 @@
     const head = (c, p) => (c.id === 'dept' ? p.deptCol : c.id === 'empId' ? p.idCol : c.label);
     const showHd = o.show.logo || o.show.title || o.show.sub;
     // ความสูงแถวปรับตามพื้นที่ที่เหลือ (หัวกระดาษที่ไม่แสดง = แถวสูงขึ้น เขียนง่ายขึ้น)
-    const used = (o.show.logo ? 13 : 0) + (o.show.title ? 8 : 0) + (o.show.sub ? 7 : 0) + (o.show.group ? 7.5 : 0) + (o.show.pageNo ? 6 : 0) + 3;
+    const used = (o.show.logo ? 21 : 0) + (o.show.title ? 8 : 0) + (o.show.sub ? 7 : 0) + (o.show.group ? 7.5 : 0) + (o.show.pageNo ? 6 : 0) + 3;
     const rowH = Math.min(12, (188 - used - 6) / (N + 1)).toFixed(2);   // เผื่อ 6 มม. กันล้นหน้า
     let seq = 0;
     const body = pages.map((p, pi) => `<section class="pg">
@@ -1588,13 +1599,14 @@
     return `<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ใบลงทะเบียนหน้างาน - ${esc(a.name)}</title>
       <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
       <style>
-        @page { size: A4 landscape; margin: 10mm 12mm; }
+        /* margin 0 = เบราว์เซอร์ไม่พิมพ์หัว/ท้ายกระดาษอัตโนมัติ (วันที่ ชื่อหน้า URL) — ระยะขอบใช้ padding ของ .pg แทน */
+        @page { size: A4 landscape; margin: 0; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: 'TH SarabunPSK', 'TH Sarabun New', 'Sarabun', sans-serif; color: #000; }
-        .pg { height: 188mm; overflow: hidden; display: flex; flex-direction: column; page-break-after: always; break-after: page; }
+        .pg { width: 297mm; height: 208mm; padding: 10mm 12mm; overflow: hidden; display: flex; flex-direction: column; page-break-after: always; break-after: page; }
         .pg:last-child { page-break-after: auto; break-after: auto; }
         .hd { text-align: center; }
-        .hd img { height: 12mm; max-width: 80mm; object-fit: contain; }
+        .hd img { display: block; margin: 0 auto; height: 20mm; max-width: 120mm; object-fit: contain; }
         h1 { font-size: 17pt; margin: 1mm 0 0; }
         h2 { font-size: 14pt; margin: 0 0 2mm; font-weight: 700; }
         .grp { display: flex; justify-content: space-between; gap: 10mm; font-size: 14pt; margin-bottom: 1.5mm; }
@@ -1603,7 +1615,7 @@
         th { font-weight: 700; text-align: center; background: #f2f2f2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         td.c { text-align: center; }
         .ft { margin-top: auto; text-align: right; font-size: 11pt; }
-        @media screen { body { background: #888; } .pg { background: #fff; width: 297mm; height: 208mm; padding: 10mm 12mm; margin: 8mm auto; } }
+        @media screen { body { background: #888; } .pg { background: #fff; margin: 8mm auto; } }
       </style></head><body>${body}</body></html>`;
   }
 
