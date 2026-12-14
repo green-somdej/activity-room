@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.13.3'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.13.4'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -1447,6 +1447,16 @@
     { id: 'note', label: 'หมายเหตุ', w: 12, on: false }
   ];
   const SIGN_LOGOS = { hospital: 'icons/hospital-logo.jpg', app: 'icons/favicon.svg' };
+  /** บุคคลภายนอก: ดูทั้งประเภทผู้เข้าร่วม รหัสสมาชิก (X/W) และรหัสหน่วยงาน EXT- — กันแถวที่ประเภทว่าง/ผิดหลุดไปอยู่หน้าบุคลากร */
+  const signIsExt = (x) => (!!x.participantType && x.participantType !== 'staff') || /^EXT-/.test(String(x.deptId || '')) ||
+    /^[XW][0-9A-Z]{7}$/.test(String(x.employeeId || ''));
+  /** เลือกรอบ: รายการที่ไม่มีรอบ (เช่น ลงทะเบียนหน้างาน) นับเข้ารอบที่ตรงวันเดียวกัน */
+  const signInSlot = (a, x, slot) => {
+    if (slot === 'all' || x.slotId === slot) return true;
+    if (x.slotId && a.slots.some((s) => s.id === x.slotId)) return false;
+    const s = a.slots.find((y) => y.id === slot);
+    return !!s && x.date === s.date;
+  };
 
   function openSignSheet() {
     const a = adm.reg.activity;
@@ -1487,10 +1497,15 @@
             <option value="flow" ${sv.layout === 'flow' ? 'selected' : ''}>ต่อเนื่อง (เรียงตามหน่วยงาน)</option></select></div>
         </div>
         <div class="row2">
-          <div class="field"><label>หน้าว่างเพิ่ม (ผู้ไม่ได้ลงทะเบียนล่วงหน้า)</label><input class="input" name="blank" type="number" min="0" max="20" value="${sv.blank != null ? sv.blank : 2}"></div>
-          <div class="field"><label>แถวต่อหน้า</label><input class="input" name="rows" type="number" min="8" max="20" value="${sv.rows || 16}"></div>
+          <div class="field"><label>หน้าว่างเพิ่ม — บุคลากร</label><input class="input" name="blank" type="number" min="0" max="20" value="${sv.blank != null ? sv.blank : 2}"></div>
+          <div class="field"><label>หน้าว่างเพิ่ม — บุคคลภายนอก</label><input class="input" name="extBlank" type="number" min="0" max="20" value="${sv.extBlank != null ? sv.extBlank : 1}"></div>
         </div>
-        <div class="aud-picks" style="margin-bottom:12px">${chk('fillNames', sv.fillNames !== false, 'ใส่รายชื่อผู้ลงทะเบียน (ไม่ติ๊ก = ฟอร์มเปล่า)')}${chk('extPage', sv.extPage !== false, 'หน้าบุคคลภายนอก')}</div>
+        <div class="row2">
+          <div class="field"><label>แถวต่อหน้า</label><input class="input" name="rows" type="number" min="8" max="20" value="${sv.rows || 16}"></div>
+          <div></div>
+        </div>
+        <div class="aud-picks" style="margin-bottom:8px">${chk('fillNames', sv.fillNames !== false, 'ใส่รายชื่อผู้ลงทะเบียน (ไม่ติ๊ก = ฟอร์มเปล่า)')}${chk('extPage', sv.extPage !== false, 'หน้าบุคคลภายนอก')}</div>
+        <div class="tip" id="ss-count" style="margin-bottom:12px">${ic('info')}<div>กำลังนับรายชื่อ…</div></div>
         <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="closeModal">ยกเลิก</button>
           <button class="btn btn-primary">${ic('file', 'ic-sm')} เปิดหน้าพิมพ์</button></div>
       </form>`, 'wide');
@@ -1523,15 +1538,31 @@
       img.src = URL.createObjectURL(file);
     });
     syncLogo();
+    // แสดงจำนวนที่จะพิมพ์ (ตามรอบที่เลือก) — ตรวจกับรายชื่อในระบบได้ก่อนพิมพ์
+    const countEl = document.getElementById('ss-count');
+    const syncCount = () => {
+      const regs = (adm.reg && adm.reg.registrants || []).filter((x) => signInSlot(a, x, f.slot.value));
+      const nExt = regs.filter(signIsExt).length;
+      const rows = Math.max(8, Math.min(20, Number(f.rows.value) || 16));
+      const extPages = !f.extPage.checked ? 0 : (nExt ? Math.ceil(nExt / rows) : 0) + Math.max(0, Number(f.extBlank.value) || 0);
+      countEl.innerHTML = `${ic('info')}<div>${f.fillNames.checked
+        ? `จะใส่รายชื่อ <b>บุคลากร ${regs.length - nExt} คน</b> · <b>บุคคลภายนอก ${nExt} คน</b>${f.slot.value === 'all' ? '' : ' (เฉพาะรอบที่เลือก)'}`
+        : 'ฟอร์มเปล่า (ไม่ใส่รายชื่อ)'}
+        ${f.extPage.checked ? ` · หน้าบุคคลภายนอก ${extPages} หน้า` : ' · <span class="muted">ไม่พิมพ์หน้าบุคคลภายนอก</span>'}</div>`;
+      f.extBlank.disabled = !f.extPage.checked;
+    };
+    ['slot', 'rows', 'extBlank', 'fillNames', 'extPage'].forEach((n) => f[n] && f[n].addEventListener(f[n].type === 'checkbox' || f[n].tagName === 'SELECT' ? 'change' : 'input', syncCount));
+    syncCount();
     bindForm('ss-form', 'ss-err', async (f) => {
       const o = { title: f.title.value.trim(), sub: f.sub.value.trim(), staffLabel: f.staffLabel.value.trim(), slot: f.slot.value,
-        layout: f.layout.value, blank: Math.max(0, Math.min(20, Number(f.blank.value) || 0)), rows: Math.max(8, Math.min(20, Number(f.rows.value) || 16)),
+        layout: f.layout.value, blank: Math.max(0, Math.min(20, Number(f.blank.value) || 0)),
+        extBlank: f.extPage.checked ? Math.max(0, Math.min(20, Number(f.extBlank.value) || 0)) : 0, rows: Math.max(8, Math.min(20, Number(f.rows.value) || 16)),
         cols: SIGN_COLS.filter((c) => c.fixed || f['col_' + c.id].checked).map((c) => c.id), customCol: f.customCol.value.trim(),
         show: { logo: f.showLogo.checked, title: f.showTitle.checked, sub: f.showSub.checked, group: f.showGroup.checked, pageNo: f.showPageNo.checked },
         logo: f.logo.value, fillNames: f.fillNames.checked, extPage: f.extPage.checked };
       if (o.show.logo && o.logo === 'custom' && !uploaded) throw new Error('กรุณาเลือกไฟล์โลโก้ที่จะอัปโหลด หรือเลือกโลโก้อื่น');
       if (o.logo === 'custom') LS.set('gs_sign_logo_img', uploaded);
-      LS.set('gs_sign_opts', { staffLabel: o.staffLabel, layout: o.layout, blank: o.blank, rows: o.rows, cols: o.cols, customCol: o.customCol,
+      LS.set('gs_sign_opts', { staffLabel: o.staffLabel, layout: o.layout, blank: o.blank, extBlank: Number(f.extBlank.value) || 0, rows: o.rows, cols: o.cols, customCol: o.customCol,
         show: o.show, logo: o.logo, fillNames: o.fillNames, extPage: o.extPage });
       o.logoSrc = !o.show.logo ? '' : o.logo === 'custom' ? uploaded : await logoDataUrl(SIGN_LOGOS[o.logo]);
       if (o.show.logo && !o.logoSrc) throw new Error('โหลดไฟล์โลโก้ไม่ได้ (' + SIGN_LOGOS[o.logo] + ') — ตรวจว่าอัปโหลดไฟล์ขึ้นเว็บแล้ว หรือเลือก "อัปโหลดโลโก้เอง"');
@@ -1565,8 +1596,8 @@
     const N = o.rows;
     const PRE = /^(นางสาว|นายแพทย์|แพทย์หญิง|เภสัชกรหญิง|เภสัชกร|นาง|นาย|น\.ส\.|พว\.|นพ\.|พญ\.|ภก\.|ภญ\.)\s*/;
     const clean = (s) => String(s || '').replace(/[\t​]/g, ' ').replace(/\s+/g, ' ').trim();
-    const list = o.fillNames ? regs.filter((x) => o.slot === 'all' || x.slotId === o.slot) : [];
-    const isExt = (x) => (x.participantType || 'staff') !== 'staff';
+    const list = o.fillNames ? regs.filter((x) => signInSlot(a, x, o.slot)) : [];
+    const isExt = signIsExt;
     const byDept = {};
     // ชื่อจากบัญชีปัจจุบัน (prefix + baseName จากเซิร์ฟเวอร์) ถ้าไม่มีบัญชีผูกอยู่ใช้ชื่อในรายการลงทะเบียน แล้วแยกคำนำหน้าด้วย PRE
     const person = (x, dept, id) => (x.baseName ? { pre: clean(x.prefix), name: clean(x.baseName), dept, id } : { name: clean(x.name), dept, id });
@@ -1581,8 +1612,11 @@
     if (o.layout === 'flow') chunk([].concat(...depts.map((d) => byDept[d])), staffHead(''));
     else depts.forEach((d) => chunk(byDept[d], staffHead('หน่วยงาน: ' + d)));
     for (let i = 0; i < o.blank; i++) pages.push(Object.assign({ rows: [] }, staffHead(o.layout === 'flow' ? '' : 'หน่วยงาน: ..........................................................')));
-    if (o.extPage && (ext.length || !o.fillNames || a.audience.some((t) => t !== 'staff'))) {
-      chunk(ext, { group: 'บุคคลภายนอก', right: 'บริษัทผู้รับจ้าง / นักศึกษาฝึกงาน / จิตอาสา / ประชาชน', deptCol: 'บริษัท / สังกัด', idCol: 'เลขบัตร/โทร' });
+    if (o.extPage && (ext.length || o.extBlank || !o.fillNames || a.audience.some((t) => t !== 'staff'))) {
+      const extHead = { group: 'บุคคลภายนอก', right: 'บริษัทผู้รับจ้าง / นักศึกษาฝึกงาน / จิตอาสา / ประชาชน', deptCol: 'บริษัท / สังกัด', idCol: 'เลขบัตร/โทร' };
+      if (ext.length || !o.extBlank) chunk(ext, extHead);
+      // หน้าว่างต่อท้ายสำหรับบุคคลภายนอกที่มาหน้างานโดยไม่ได้ลงทะเบียนล่วงหน้า
+      for (let i = 0; i < o.extBlank; i++) pages.push(Object.assign({ rows: [] }, extHead));
     }
     if (!pages.length) pages.push(Object.assign({ rows: [] }, staffHead('')));
 
@@ -3766,7 +3800,7 @@
         ${DEMO ? `<div style="margin-top:16px"><button class="btn btn-ghost btn-sm" data-action="resetDemo">ล้างข้อมูลโหมดสาธิต</button></div>` : ''}
       </section>
       <div class="footer">Green Somdej · เวอร์ชันเว็บแอป ${APP_VERSION}${DEMO ? ' · โหมดสาธิต' : ''}${u.isAdmin && !DEMO ? ' · <span id="api-ver">หลังบ้าน …</span>' : ''}</div>`;
-    // ผู้ดูแล: แสดงเวอร์ชัน Api.gs ที่ Deploy อยู่ (ไม่มีเลขเวอร์ชัน = ยังเป็นเวอร์ชันก่อน 2.13.3)
+    // ผู้ดูแล: แสดงเวอร์ชัน Api.gs ที่ Deploy อยู่ (ไม่มีเลขเวอร์ชัน = ยังเป็นเวอร์ชันก่อน 2.13.4)
     if (u.isAdmin && !DEMO) {
       api('ping').then((p) => {
         const el = document.getElementById('api-ver');
