@@ -1,7 +1,7 @@
 /* Service worker — ทำให้ติดตั้งเป็นแอปได้ และเปิดหน้าแอปได้เร็วแม้เน็ตช้า
  * เปลี่ยนเลข VERSION ทุกครั้งที่แก้ไฟล์หน้าเว็บ เพื่อให้เครื่องผู้ใช้โหลดของใหม่ */
-const VERSION = 'gs-v2.11.0';
-const V = '?v=2.11.0';
+const VERSION = 'gs-v2.12.0';
+const V = '?v=2.12.0';
 const SHELL = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const SHELL = [
   './icons/favicon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/hospital-logo.jpg',
   './mascot/leelawadee-main.jpg',
   './mascot/leelawadee-wave.jpg',
   'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.11.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.12.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -1430,6 +1430,199 @@
   }
 
   /* ---------- รายชื่อผู้ลงทะเบียน ---------- */
+  /* ---------- ใบลงทะเบียนหน้างาน (พิมพ์ A4 แนวนอน) v2.11 ----------
+   * ตามแบบฟอร์มของงาน: ที่ | คำนำหน้า | ชื่อ-นามสกุล | ลายเซ็น | ตำแหน่ง | หน่วยงาน — หน้าละ 16 แถว
+   * แยกหน้าตามหน่วยงาน (แถวที่เหลือให้คนในหน่วยงานนั้นมาเขียนเพิ่ม) + หน้าว่าง + หน้าบุคคลภายนอก */
+  // คอลัมน์ที่เลือกได้ (w = สัดส่วนความกว้าง) — "ชื่อ-นามสกุล" ต้องมีเสมอ
+  const SIGN_COLS = [
+    { id: 'no', label: 'ที่', w: 4, on: true },
+    { id: 'prefix', label: 'คำนำหน้า', w: 8, on: true },
+    { id: 'name', label: 'ชื่อ-นามสกุล', w: 21, on: true, fixed: true },
+    { id: 'empId', label: 'รหัสพนักงาน', w: 9, on: false },
+    { id: 'sign', label: 'ลายเซ็น', w: 12, on: true },
+    { id: 'position', label: 'ตำแหน่ง', w: 14, on: true },
+    { id: 'dept', label: 'หน่วยงาน', w: 25, on: true },
+    { id: 'phone', label: 'เบอร์โทร', w: 11, on: false },
+    { id: 'time', label: 'เวลามา', w: 8, on: false },
+    { id: 'note', label: 'หมายเหตุ', w: 12, on: false }
+  ];
+  const SIGN_LOGOS = { hospital: 'icons/hospital-logo.jpg', app: 'icons/favicon.svg' };
+
+  function openSignSheet() {
+    const a = adm.reg.activity;
+    const sv = LS.get('gs_sign_opts') || {};
+    const cols = sv.cols || SIGN_COLS.filter((c) => c.on).map((c) => c.id);
+    const show = Object.assign({ logo: true, title: true, sub: true, group: true, pageNo: true }, sv.show || {});
+    const logo = sv.logo || 'hospital';
+    const customLogo = LS.get('gs_sign_logo_img') || '';
+    const firstDate = a.slots.length ? fmtDLong(a.slots[0].date).replace(/^วัน\S+ที่ /, '') : '';
+    const chk = (name, on, label, extra) => `<label class="aud-pick"><input type="checkbox" name="${name}" ${on ? 'checked' : ''} ${extra || ''}> ${label}</label>`;
+    openModal(`<h3>${ic('file')} พิมพ์ใบลงทะเบียนหน้างาน</h3>
+      <p class="muted" style="margin:4px 0 0;font-size:13.5px">A4 แนวนอน — เลือกได้ว่าจะแสดงส่วนไหนบ้าง ระบบจำค่าที่เลือกไว้ใช้ครั้งต่อไป</p>
+      <form id="ss-form" style="margin-top:14px" novalidate>
+        <div class="form-error" id="ss-err"></div>
+        <div class="field"><label>หัวกระดาษ — เลือกส่วนที่จะแสดง</label>
+          <div class="aud-picks">${chk('showLogo', show.logo, 'โลโก้')}${chk('showTitle', show.title, 'ชื่อกิจกรรม')}${chk('showSub', show.sub, 'วันที่/สถานที่')}${chk('showGroup', show.group, 'กลุ่ม/หน่วยงาน')}${chk('showPageNo', show.pageNo, 'เลขหน้า')}</div></div>
+        <div class="field" id="ss-logo-f"><label>โลโก้</label>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <select class="input" name="logo" style="flex:1;min-width:200px">
+              <option value="hospital" ${logo === 'hospital' ? 'selected' : ''}>ตรา รพ.สมเด็จพระบรมราชเทวี ณ ศรีราชา</option>
+              <option value="app" ${logo === 'app' ? 'selected' : ''}>โลโก้ Green Somdej</option>
+              <option value="custom" ${logo === 'custom' ? 'selected' : ''}>อัปโหลดโลโก้เอง${customLogo ? ' (ที่อัปโหลดไว้)' : ''}</option>
+            </select>
+            <img id="ss-logo-prev" alt="" style="height:44px;max-width:140px;object-fit:contain;border:1px solid var(--line);border-radius:8px;padding:3px;background:#fff">
+          </div>
+          <input type="file" name="logoFile" accept="image/*" style="margin-top:8px;display:none"></div>
+        <div class="field"><label>หัวกระดาษบรรทัดที่ 1</label><input class="input" name="title" maxlength="200" value="${esc(a.name)}"></div>
+        <div class="field"><label>หัวกระดาษบรรทัดที่ 2</label><input class="input" name="sub" maxlength="200" value="${esc(('วันที่ ' + firstDate + (a.location ? ' ณ ' + a.location : '')).trim())}"></div>
+        <div class="field"><label>ชื่อกลุ่มบุคลากร</label><input class="input" name="staffLabel" maxlength="120" value="${esc(sv.staffLabel || 'บุคลากร รพ.สมเด็จฯ ณ ศรีราชา')}"></div>
+        <div class="field"><label>คอลัมน์ในตาราง <small class="muted">(ติ๊กเพื่อแสดง · ชื่อ-นามสกุลแสดงเสมอ)</small></label>
+          <div class="aud-picks">${SIGN_COLS.map((c) => chk('col_' + c.id, c.fixed || cols.includes(c.id), esc(c.label), c.fixed ? 'disabled' : '')).join('')}</div>
+          <input class="input" name="customCol" maxlength="40" style="margin-top:8px" value="${esc(sv.customCol || '')}" placeholder="เพิ่มคอลัมน์เอง (ตั้งชื่อ เช่น อุณหภูมิ / ลายเซ็นออก) — เว้นว่าง = ไม่เพิ่ม"></div>
+        <div class="row2">
+          ${a.slots.length > 1 ? `<div class="field"><label>รอบ</label><select class="input" name="slot"><option value="all">ทุกรอบ</option>${a.slots.map((s) =>
+            `<option value="${esc(s.id)}">${esc(fmtDShort(s.date) + ' ' + timeLabel(s))}</option>`).join('')}</select></div>` : '<input type="hidden" name="slot" value="all">'}
+          <div class="field"><label>การจัดหน้า</label><select class="input" name="layout">
+            <option value="dept" ${sv.layout !== 'flow' ? 'selected' : ''}>แยกหน้าตามหน่วยงาน</option>
+            <option value="flow" ${sv.layout === 'flow' ? 'selected' : ''}>ต่อเนื่อง (เรียงตามหน่วยงาน)</option></select></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label>หน้าว่างเพิ่ม (ผู้ไม่ได้ลงทะเบียนล่วงหน้า)</label><input class="input" name="blank" type="number" min="0" max="20" value="${sv.blank != null ? sv.blank : 2}"></div>
+          <div class="field"><label>แถวต่อหน้า</label><input class="input" name="rows" type="number" min="8" max="20" value="${sv.rows || 16}"></div>
+        </div>
+        <div class="aud-picks" style="margin-bottom:12px">${chk('fillNames', sv.fillNames !== false, 'ใส่รายชื่อผู้ลงทะเบียน (ไม่ติ๊ก = ฟอร์มเปล่า)')}${chk('extPage', sv.extPage !== false, 'หน้าบุคคลภายนอก')}</div>
+        <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="closeModal">ยกเลิก</button>
+          <button class="btn btn-primary">${ic('file', 'ic-sm')} เปิดหน้าพิมพ์</button></div>
+      </form>`, 'wide');
+    const f = document.getElementById('ss-form');
+    let uploaded = customLogo;
+    const prev = document.getElementById('ss-logo-prev');
+    const syncLogo = () => {
+      const v = f.logo.value;
+      f.logoFile.style.display = v === 'custom' ? '' : 'none';
+      prev.src = v === 'custom' ? (uploaded || '') : SIGN_LOGOS[v];
+      prev.style.visibility = (v !== 'custom' || uploaded) ? 'visible' : 'hidden';
+      document.getElementById('ss-logo-f').style.opacity = f.showLogo.checked ? '' : '.45';
+    };
+    f.logo.addEventListener('change', syncLogo);
+    f.showLogo.addEventListener('change', syncLogo);
+    f.logoFile.addEventListener('change', () => {
+      const file = f.logoFile.files[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => {   // ย่อให้ไม่เกินสูง 240px เก็บในเครื่องนี้ (ไม่ส่งขึ้นเซิร์ฟเวอร์)
+        const k = Math.min(1, 240 / img.height);
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        uploaded = c.toDataURL('image/png');
+        URL.revokeObjectURL(img.src);
+        syncLogo();
+      };
+      img.onerror = () => toast('อ่านไฟล์ภาพไม่ได้', 'err');
+      img.src = URL.createObjectURL(file);
+    });
+    syncLogo();
+    bindForm('ss-form', 'ss-err', async (f) => {
+      const o = { title: f.title.value.trim(), sub: f.sub.value.trim(), staffLabel: f.staffLabel.value.trim(), slot: f.slot.value,
+        layout: f.layout.value, blank: Math.max(0, Math.min(20, Number(f.blank.value) || 0)), rows: Math.max(8, Math.min(20, Number(f.rows.value) || 16)),
+        cols: SIGN_COLS.filter((c) => c.fixed || f['col_' + c.id].checked).map((c) => c.id), customCol: f.customCol.value.trim(),
+        show: { logo: f.showLogo.checked, title: f.showTitle.checked, sub: f.showSub.checked, group: f.showGroup.checked, pageNo: f.showPageNo.checked },
+        logo: f.logo.value, fillNames: f.fillNames.checked, extPage: f.extPage.checked };
+      if (o.show.logo && o.logo === 'custom' && !uploaded) throw new Error('กรุณาเลือกไฟล์โลโก้ที่จะอัปโหลด หรือเลือกโลโก้อื่น');
+      if (o.logo === 'custom') LS.set('gs_sign_logo_img', uploaded);
+      LS.set('gs_sign_opts', { staffLabel: o.staffLabel, layout: o.layout, blank: o.blank, rows: o.rows, cols: o.cols, customCol: o.customCol,
+        show: o.show, logo: o.logo, fillNames: o.fillNames, extPage: o.extPage });
+      o.logoSrc = !o.show.logo ? '' : o.logo === 'custom' ? uploaded : new URL(SIGN_LOGOS[o.logo], location.href).href;
+      printHtml(signSheetHtml(a, adm.reg.registrants, o));
+      closeModal();
+    });
+  }
+
+  function signSheetHtml(a, regs, o) {
+    const N = o.rows;
+    const PRE = /^(นางสาว|นาง|นาย|น\.ส\.)\s*/;
+    const clean = (s) => String(s || '').replace(/[\t​]/g, ' ').replace(/\s+/g, ' ').trim();
+    const list = o.fillNames ? regs.filter((x) => o.slot === 'all' || x.slotId === o.slot) : [];
+    const isExt = (x) => (x.participantType || 'staff') !== 'staff';
+    const byDept = {};
+    list.filter((x) => !isExt(x)).forEach((x) => { const d = clean(x.deptName) || '-'; (byDept[d] = byDept[d] || []).push({ name: clean(x.name), dept: d, id: x.employeeId || '' }); });
+    const depts = Object.keys(byDept).sort((p, q) => p.localeCompare(q, 'th'));
+    depts.forEach((d) => byDept[d].sort((p, q) => p.name.replace(PRE, '').localeCompare(q.name.replace(PRE, ''), 'th')));
+    const ext = list.filter(isExt).map((x) => ({ name: clean(x.name), dept: clean(x.deptName).replace(/^[^·]+·\s*/, '') || utInfo(x.participantType).label, id: '' }))
+      .sort((p, q) => (p.dept + p.name).localeCompare(q.dept + q.name, 'th'));
+    const pages = [];
+    const chunk = (rows, head) => { for (let i = 0; i < Math.max(rows.length, 1); i += N) pages.push(Object.assign({ rows: rows.slice(i, i + N) }, head)); };
+    const staffHead = (right) => ({ group: o.staffLabel, right, deptCol: 'หน่วยงาน', idCol: 'รหัสพนักงาน' });
+    if (o.layout === 'flow') chunk([].concat(...depts.map((d) => byDept[d])), staffHead(''));
+    else depts.forEach((d) => chunk(byDept[d], staffHead('หน่วยงาน: ' + d)));
+    for (let i = 0; i < o.blank; i++) pages.push(Object.assign({ rows: [] }, staffHead(o.layout === 'flow' ? '' : 'หน่วยงาน: ..........................................................')));
+    if (o.extPage && (ext.length || !o.fillNames || a.audience.some((t) => t !== 'staff'))) {
+      chunk(ext, { group: 'บุคคลภายนอก', right: 'บริษัทผู้รับจ้าง / นักศึกษาฝึกงาน / จิตอาสา / ประชาชน', deptCol: 'บริษัท / สังกัด', idCol: 'เลขบัตร/โทร' });
+    }
+    if (!pages.length) pages.push(Object.assign({ rows: [] }, staffHead('')));
+
+    const cols = SIGN_COLS.filter((c) => o.cols.includes(c.id)).map((c) => Object.assign({}, c));
+    if (o.customCol) cols.push({ id: 'custom', label: o.customCol, w: 12 });
+    const total = cols.reduce((s, c) => s + c.w, 0);
+    const head = (c, p) => (c.id === 'dept' ? p.deptCol : c.id === 'empId' ? p.idCol : c.label);
+    const showHd = o.show.logo || o.show.title || o.show.sub;
+    // ความสูงแถวปรับตามพื้นที่ที่เหลือ (หัวกระดาษที่ไม่แสดง = แถวสูงขึ้น เขียนง่ายขึ้น)
+    const used = (o.show.logo ? 13 : 0) + (o.show.title ? 8 : 0) + (o.show.sub ? 7 : 0) + (o.show.group ? 7.5 : 0) + (o.show.pageNo ? 6 : 0) + 3;
+    const rowH = Math.min(12, (188 - used - 6) / (N + 1)).toFixed(2);   // เผื่อ 6 มม. กันล้นหน้า
+    let seq = 0;
+    const body = pages.map((p, pi) => `<section class="pg">
+      ${showHd ? `<div class="hd">${o.show.logo && o.logoSrc ? `<img src="${esc(o.logoSrc)}" alt="">` : ''}${o.show.title ? `<h1>${esc(o.title)}</h1>` : ''}${o.show.sub ? `<h2>${esc(o.sub)}</h2>` : ''}</div>` : ''}
+      ${o.show.group ? `<div class="grp"><b>${esc(p.group)}</b><b>${esc(p.right)}</b></div>` : ''}
+      <table><colgroup>${cols.map((c) => `<col style="width:${(c.w / total * 100).toFixed(2)}%">`).join('')}</colgroup>
+        <thead><tr>${cols.map((c) => `<th>${esc(head(c, p))}</th>`).join('')}</tr></thead>
+        <tbody>${Array.from({ length: N }, (_, i) => {
+          const r = p.rows[i];
+          let pre = '', name = '';
+          if (r) { name = r.name; const m = PRE.exec(name); if (m) { pre = m[1]; name = name.slice(m[0].length); } }
+          const no = o.layout === 'flow' ? ++seq : i + 1;
+          const val = { no, prefix: pre, name, empId: r ? r.id : '', dept: r ? r.dept : '' };
+          return `<tr>${cols.map((c) => `<td${c.id === 'no' || c.id === 'prefix' || c.id === 'empId' ? ' class="c"' : ''}>${esc(val[c.id] != null ? val[c.id] : '')}</td>`).join('')}</tr>`;
+        }).join('')}</tbody></table>
+      ${o.show.pageNo ? `<div class="ft">หน้า ${pi + 1} / ${pages.length}</div>` : ''}</section>`).join('');
+    return `<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ใบลงทะเบียนหน้างาน - ${esc(a.name)}</title>
+      <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+      <style>
+        @page { size: A4 landscape; margin: 10mm 12mm; }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'TH SarabunPSK', 'TH Sarabun New', 'Sarabun', sans-serif; color: #000; }
+        .pg { height: 188mm; overflow: hidden; display: flex; flex-direction: column; page-break-after: always; break-after: page; }
+        .pg:last-child { page-break-after: auto; break-after: auto; }
+        .hd { text-align: center; }
+        .hd img { height: 12mm; max-width: 80mm; object-fit: contain; }
+        h1 { font-size: 17pt; margin: 1mm 0 0; }
+        h2 { font-size: 14pt; margin: 0 0 2mm; font-weight: 700; }
+        .grp { display: flex; justify-content: space-between; gap: 10mm; font-size: 14pt; margin-bottom: 1.5mm; }
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14pt; }
+        th, td { border: 1px solid #000; padding: 0 2mm; height: ${rowH}mm; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        th { font-weight: 700; text-align: center; background: #f2f2f2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        td.c { text-align: center; }
+        .ft { margin-top: auto; text-align: right; font-size: 11pt; }
+        @media screen { body { background: #888; } .pg { background: #fff; width: 297mm; height: 208mm; padding: 10mm 12mm; margin: 8mm auto; } }
+      </style></head><body>${body}</body></html>`;
+  }
+
+  /** พิมพ์เอกสาร HTML ผ่าน iframe ที่ซ่อนไว้ (ไม่ถูกบล็อกแบบหน้าต่างป๊อปอัป ใช้ได้ในแอปที่ติดตั้ง) */
+  function printHtml(html) {
+    const old = document.getElementById('print-frame');
+    if (old) old.remove();
+    const fr = document.createElement('iframe');
+    fr.id = 'print-frame';
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(fr);
+    const doc = fr.contentWindow.document;
+    doc.open(); doc.write(html); doc.close();
+    const go = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('พิมพ์ไม่สำเร็จ: ' + e.message, 'err'); } };
+    const ready = Promise.all([doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve()]
+      .concat([...doc.images].map((im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = r; })))));
+    Promise.race([ready, new Promise((r) => setTimeout(r, 3500))]).then(() => setTimeout(go, 300));
+  }
+
   async function renderAdminAct(id) {
     view.innerHTML = '<div class="skeleton" style="height:160px"></div><div class="skeleton" style="height:380px;margin-top:20px"></div>';
     const [r] = await Promise.all([api('adminRegistrants', { activityId: id }), loadPhotos(id)]);
@@ -1487,6 +1680,7 @@
           <div><h2 class="card-title" style="margin:0">${ic('users')} รายชื่อผู้ลงทะเบียน</h2></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-primary btn-sm" data-action="admDept" data-id="${id}">${ic('download', 'ic-sm')} รายงานหน่วยงาน (Excel)</button>
+            <button class="btn btn-ghost btn-sm" data-action="admSignSheet">${ic('file', 'ic-sm')} พิมพ์ใบลงทะเบียนหน้างาน</button>
             <button class="btn btn-ghost btn-sm" data-action="admCsv" ${list.length ? '' : 'disabled'}>${ic('file', 'ic-sm')} รายชื่อทั้งหมด (CSV)</button>
           </div>
         </div>
@@ -4149,6 +4343,7 @@
     admCheck: (el) => admToggleCheck(el),
     admRemove: (el) => admRemoveReg(el),
     admCsv: () => admCsv(),
+    admSignSheet: () => openSignSheet(),
     admDept: (el) => openDeptReport(el.dataset.id),
     deptView: (el) => { if (dept) { dept.view = el.dataset.v; drawDeptReport(); } },
     deptDownload: () => downloadDeptReport(),
