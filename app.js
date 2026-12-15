@@ -1722,6 +1722,7 @@
           <button class="btn btn-glass btn-sm" data-action="admVisOne" data-id="${id}">${ic('eye', 'ic-sm')} การมองเห็น</button>
           <button class="btn btn-glass btn-sm" data-action="admCiQr" data-id="${id}">${ic('scan', 'ic-sm')} QR เช็คอินหน้างาน</button>
           <button class="btn btn-glass btn-sm" data-action="qr" data-id="${id}">${ic('qr', 'ic-sm')} QR ลงทะเบียน</button>
+          <button class="btn btn-glass btn-sm" data-action="admEvQr" data-id="${id}">${ic('star', 'ic-sm')} QR ประเมิน</button>
           <button class="btn btn-glass btn-sm" data-action="poster" data-id="${id}">${ic('image', 'ic-sm')} โปสเตอร์</button>
           <a class="btn btn-glass btn-sm" href="#/act/${encodeURIComponent(a.id)}">${ic('eye', 'ic-sm')} มุมมองผู้ใช้</a>
         </div>
@@ -3320,6 +3321,28 @@
     drawQRInto(document.getElementById('ci-canvas'), r.checkinUrl);
   }
 
+  /* ---------- QR แบบประเมินกิจกรรม (ฉายตอนจบกิจกรรมให้ผู้เข้าร่วมสแกนประเมิน) ---------- */
+  async function openEvalQr(a) {
+    openModal(`<div style="text-align:center;padding:30px 0"><span class="spinner" style="color:var(--brand-500)"></span><p class="muted">กำลังสร้าง QR ประเมิน...</p></div>`);
+    let r;
+    try { r = await api('adminEvalQr', { activityId: a.id }); } catch (e) { closeModal(); toast(e.message, 'err'); return; }
+    adm.ev = { url: r.evalUrl, name: a.name };
+    openModal(`
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div><h3>QR แบบประเมินกิจกรรม</h3><p class="muted" style="margin:2px 0 0;font-size:14px">${esc(a.name)}</p></div>
+        <button class="icon-btn" data-action="closeModal" aria-label="ปิด">${ic('x')}</button>
+      </div>
+      <div class="tip">${ic('info')}<div>ฉายบนจอหรือติดที่ทางออก <b>ตอนจบกิจกรรม</b> ให้ผู้เข้าร่วมสแกนเพื่อประเมิน — แบบประเมิน<b>ไม่ระบุตัวตน</b> และเป็นลิงก์เดียวกับที่ระบบส่งทางอีเมล/LINE</div></div>
+      <div class="qr-frame"><canvas id="ev-canvas" width="600" height="600"></canvas></div>
+      <div class="qr-url" style="text-align:center">${esc(r.evalUrl)}</div>
+      <div class="qr-actions">
+        <button class="btn btn-primary full" data-action="admEvDownload">${ic('download')} ดาวน์โหลด QR ประเมิน (PNG)</button>
+        <button class="btn btn-ghost" data-action="admEvCopy">${ic('copy')} คัดลอกลิงก์</button>
+        <a class="btn btn-ghost" href="${esc(r.evalUrl)}" target="_blank" rel="noopener" data-stop="1">${ic('eye')} เปิดแบบประเมิน</a>
+      </div>`);
+    drawQRInto(document.getElementById('ev-canvas'), r.evalUrl);
+  }
+
   /* ---------- ตารางการมองเห็น: กลุ่มใดเห็นกิจกรรมใด ---------- */
   const VIS_COLS = [{ id: 'public_listing', short: 'สาธารณะ', icon: 'eye', hint: 'ผู้ที่ยังไม่เข้าสู่ระบบเห็นได้' }]
     .concat(USER_TYPES.map((t) => ({ id: t.id, short: t.short, icon: t.icon, hint: t.label })));
@@ -4519,6 +4542,17 @@
     admCiCopy: async () => {
       if (!adm.ci) return;
       try { await navigator.clipboard.writeText(adm.ci.url); toast('คัดลอกลิงก์แล้ว', 'ok'); } catch (e) { window.prompt('คัดลอกลิงก์นี้', adm.ci.url); }
+    },
+    admEvQr: (el) => { const a = findAct(el.dataset.id); if (a) openEvalQr(a); },
+    admEvDownload: async () => {
+      if (!adm.ev) return;
+      await logoReady;
+      saveBlob(await canvasToBlob(renderQR(document.createElement('canvas'), adm.ev.url, 1600)), `QR_ประเมิน_${safeFile(adm.ev.name)}.png`);
+      toast('ดาวน์โหลด QR ประเมินแล้ว', 'ok');
+    },
+    admEvCopy: async () => {
+      if (!adm.ev) return;
+      try { await navigator.clipboard.writeText(adm.ev.url); toast('คัดลอกลิงก์แล้ว', 'ok'); } catch (e) { window.prompt('คัดลอกลิงก์นี้', adm.ev.url); }
     },
     admAdmins: () => openAdminsModal(),
     admVis: () => openVisibilityMatrix(),

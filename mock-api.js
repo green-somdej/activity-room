@@ -615,6 +615,11 @@
       a.requireCheckIn = true;
       return { checkinUrl: `https://script.google.com/macros/s/DEMO/exec?page=checkin&actoken=${a.checkinToken}` };
     },
+    adminEvalQr: (db, r) => {
+      needAdmin(db, r.token);
+      const a = db.acts.find(x => x.id === r.activityId) || fail('ไม่พบกิจกรรมนี้ในระบบ');
+      return { evalUrl: `https://script.google.com/macros/s/DEMO/exec?page=evaluate&id=${encodeURIComponent(a.id)}`, activityName: a.name };
+    },
     /* ---------- เช็คอินหน้างาน (หน้า #/checkin ไม่ต้อง Login) ---------- */
     checkinInfo: (db, r) => {
       const a = db.acts.find(x => x.checkinToken && x.checkinToken === r.actToken);
