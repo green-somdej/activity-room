@@ -982,3 +982,21 @@ main { max-width: 1480px; }
   .tabbar a { font-size: 10px; }
   .brand-text { display: none; }
 }
+/* ---------- ลงชื่อจากใบรายชื่อ (v2.14) ---------- */
+.ap-head, .ap-row { display: grid; grid-template-columns: 128px minmax(0, 1.2fr) minmax(0, 1fr) 36px; gap: 8px; align-items: center; }
+.ap-head { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+.ap-row { margin-bottom: 8px; }
+.ap-row .input { padding: 9px 11px; min-width: 0; }
+.ap-hint { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+.ap-hint:empty { display: none; }
+.ap-hint.warn { color: var(--warn-fg); background: var(--warn-bg); padding: 4px 10px; border-radius: 8px; }
+.ap-paste { margin: 14px 0; }
+.ap-paste summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.ap-roster-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; }
+.ap-roster { max-height: 220px; overflow: auto; }
+@media (max-width: 620px) {
+  .ap-head { display: none; }
+  .ap-row { grid-template-columns: minmax(0, 1fr) 36px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .ap-row [data-c="id"] { order: 1; } .ap-row button { order: 2; }
+  .ap-row [data-c="name"], .ap-row [data-c="dept"] { order: 3; grid-column: 1 / -1; } .ap-hint { order: 4; }
+}

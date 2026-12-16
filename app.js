@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.13.4'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
+  const APP_VERSION = '2.14.0'; // ให้ตรงกับ ?v= ใน index.html และ sw.js
   const CONFIG = window.APP_CONFIG || {};
   const PRIVACY = Object.assign({ VERSION: '1', CONTROLLER: '-', CONTACT: '-', RETENTION_YEARS: 3 }, CONFIG.PRIVACY || {});
   const MIN_PW = 8; // ให้ตรงกับ MIN_PASSWORD_LENGTH ใน Api.gs
@@ -1613,7 +1613,7 @@
     else depts.forEach((d) => chunk(byDept[d], staffHead('หน่วยงาน: ' + d)));
     for (let i = 0; i < o.blank; i++) pages.push(Object.assign({ rows: [] }, staffHead(o.layout === 'flow' ? '' : 'หน่วยงาน: ..........................................................')));
     if (o.extPage && (ext.length || o.extBlank || !o.fillNames || a.audience.some((t) => t !== 'staff'))) {
-      const extHead = { group: 'บุคคลภายนอก', right: 'บริษัทผู้รับจ้าง / นักศึกษาฝึกงาน / จิตอาสา / ประชาชน', deptCol: 'บริษัท / สังกัด', idCol: 'เลขบัตร/โทร' };
+      const extHead = { group: 'บุคคลภายนอก', right: 'บริษัทผู้รับจ้าง / นักศึกษาฝึกงาน / จิตอาสา / ประชาชน', deptCol: 'บริษัท / Company', idCol: 'เลขบัตร / ID', en: { no: 'No.', prefix: 'Title', name: 'ชื่อ-นามสกุล / Name', sign: 'ลายเซ็น / Sign', position: 'ตำแหน่ง / Position', phone: 'โทร / Tel.', time: 'เวลา / Time', note: 'Note' } };
       if (ext.length || !o.extBlank) chunk(ext, extHead);
       // หน้าว่างต่อท้ายสำหรับบุคคลภายนอกที่มาหน้างานโดยไม่ได้ลงทะเบียนล่วงหน้า
       for (let i = 0; i < o.extBlank; i++) pages.push(Object.assign({ rows: [] }, extHead));
@@ -1623,7 +1623,7 @@
     const cols = SIGN_COLS.filter((c) => o.cols.includes(c.id)).map((c) => Object.assign({}, c));
     if (o.customCol) cols.push({ id: 'custom', label: o.customCol, w: 12 });
     const total = cols.reduce((s, c) => s + c.w, 0);
-    const head = (c, p) => (c.id === 'dept' ? p.deptCol : c.id === 'empId' ? p.idCol : c.label);
+    const head = (c, p) => (c.id === 'dept' ? p.deptCol : c.id === 'empId' ? p.idCol : (p.en && p.en[c.id]) || c.label);   // หน้าบุคคลภายนอกมีหัวภาษาอังกฤษ
     const showHd = o.show.logo || o.show.title || o.show.sub;
     // ความสูงแถวปรับตามพื้นที่ที่เหลือ (หัวกระดาษที่ไม่แสดง = แถวสูงขึ้น เขียนง่ายขึ้น)
     const used = (o.show.logo ? 21 : 0) + (o.show.title ? 8 : 0) + (o.show.sub ? 7 : 0) + (o.show.group ? 7.5 : 0) + (o.show.pageNo ? 6 : 0) + 3;
@@ -1743,7 +1743,8 @@
         <div class="section-head" style="align-items:center;flex-wrap:wrap;margin-bottom:6px">
           <div><h2 class="card-title" style="margin:0">${ic('users')} รายชื่อผู้ลงทะเบียน</h2></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn btn-primary btn-sm" data-action="admDept" data-id="${id}">${ic('download', 'ic-sm')} รายงานหน่วยงาน (Excel)</button>
+            <button class="btn btn-primary btn-sm" data-action="admAddPeople">${ic('plus', 'ic-sm')} ลงชื่อจากใบรายชื่อ</button>
+            <button class="btn btn-ghost btn-sm" data-action="admDept" data-id="${id}">${ic('download', 'ic-sm')} รายงานหน่วยงาน (Excel)</button>
             <button class="btn btn-ghost btn-sm" data-action="admSignSheet">${ic('file', 'ic-sm')} พิมพ์ใบลงทะเบียนหน้างาน</button>
             <button class="btn btn-ghost btn-sm" data-action="admCsv" ${list.length ? '' : 'disabled'}>${ic('file', 'ic-sm')} รายชื่อทั้งหมด (CSV)</button>
           </div>
@@ -1809,6 +1810,226 @@
         </div>
       </div>`).join('')
       : emptyHtml('users', all.length ? 'ไม่พบรายชื่อที่ตรงกับตัวกรอง' : 'ยังไม่มีผู้ลงทะเบียน', all.length ? '' : 'แชร์ QR ลงทะเบียนหรือโปสเตอร์เพื่อประชาสัมพันธ์กิจกรรม');
+  }
+
+  /* ---------- ลงชื่อจากใบรายชื่อ (v2.14) ----------
+   * หน้างานคนเยอะ ลงทะเบียนไม่ทัน → เขียนชื่อ/รหัส/หน่วยงานในกระดาษ แล้วผู้ดูแลบันทึกทีหลัง (กิจกรรมที่ผ่านไปแล้วก็ได้)
+   * บุคคลภายนอก: เลือกบริษัท → ติ๊กชื่อคนที่เคยมา หรือพิมพ์ชื่อใหม่ (ภาษาใดก็ได้) ไม่ต้องมีอีเมล */
+  const nameKey = (s) => String(s || '').replace(/^(นางสาว|นายแพทย์|แพทย์หญิง|เภสัชกรหญิง|เภสัชกร|นาง|นาย|น\.ส\.|พว\.|นพ\.|พญ\.|ภก\.|ภญ\.)\s*/, '').replace(/\s+/g, '').toLowerCase();
+
+  async function openAddPeople() {
+    const a = adm.reg.activity;
+    openModal(`<h3>ลงชื่อจากใบรายชื่อ</h3><div style="display:grid;place-items:center;padding:36px"><span class="spinner"></span></div>`, 'wide');
+    const root = document.getElementById('modal-root');
+    const loading = root.firstElementChild;
+    let dir, depts;
+    try {
+      [dir, depts] = await Promise.all([api('adminPeople'), api('departments')]);
+    } catch (e) {
+      if (root.firstElementChild === loading) closeModal();
+      toast(/ไม่รู้จักคำสั่ง/.test(e.message) ? 'หลังบ้านยังเป็นเวอร์ชันเก่า — ต้องแทนที่ Api.gs แล้ว Deploy เป็น New version ก่อน' : e.message, 'err');
+      return;
+    }
+    if (root.firstElementChild !== loading || !adm.reg || adm.reg.activity.id !== a.id) return;   // ปิดหน้าต่างไปแล้วระหว่างโหลด
+
+    const staffById = new Map(dir.staff.map((p) => [p.employeeId, p]));
+    const deptByKey = new Map(depts.map((d) => [deptKey(d.name), d]));
+    const regById = new Map(adm.reg.registrants.map((x) => [x.employeeId, x]));
+    const today = todayStr();
+    // ค่าเริ่มต้น: รอบล่าสุดที่จัดไปแล้ว (หรือวันนี้) ถ้ายังไม่ถึงวันใช้รอบแรก
+    const done = a.slots.filter((s) => s.date <= today);
+    const defSlot = done.length ? done[done.length - 1] : a.slots[0];
+
+    openModal(`<div data-keep><h3>${ic('edit')} ลงชื่อจากใบรายชื่อ</h3>
+      <p class="muted" style="margin:4px 0 14px;font-size:13.5px">${esc(a.name)}</p>
+      <form id="ap-form" novalidate>
+        <div class="field"><label for="ap-slot">รอบที่เข้าร่วม</label><select class="input" id="ap-slot" name="slot">${a.slots.map((s) =>
+          `<option value="${esc(s.id)}" ${s === defSlot ? 'selected' : ''}>${esc(fmtD(s.date) + ' · ' + timeLabel(s))}</option>`).join('')}</select></div>
+        <label class="check-line"><input type="checkbox" name="attended"><span id="ap-att"></span></label>
+        <div class="seg seg-block" style="margin:12px 0 14px">
+          <button type="button" class="on" data-ap-tab="staff">${ic('shield', 'ic-sm')} บุคลากร รพ. <span class="muted" id="ap-n-staff"></span></button>
+          <button type="button" data-ap-tab="ext">${ic('users', 'ic-sm')} ผู้รับจ้าง / ภายนอก <span class="muted" id="ap-n-ext"></span></button></div>
+
+        <div id="ap-staff">
+          <datalist id="ap-depts">${depts.map((d) => `<option value="${esc(d.name)}"></option>`).join('')}</datalist>
+          <div class="field"><label for="ap-defdept">หน่วยงานของทั้งใบ <small class="muted">(ถ้าเหมือนกันทุกคน — ใช้กับแถวที่ไม่ได้กรอกหน่วยงาน)</small></label>
+            <input class="input" id="ap-defdept" name="defDept" list="ap-depts" autocomplete="off" placeholder="พิมพ์เพื่อค้นหาหน่วยงาน"></div>
+          <div class="ap-head"><span>รหัส 7 หลัก</span><span>ชื่อ-นามสกุล</span><span>หน่วยงาน</span><span></span></div>
+          <div id="ap-rows"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="ap-more">${ic('plus', 'ic-sm')} เพิ่ม 5 แถว</button>
+          <details class="ap-paste"><summary>วางรายชื่อจาก Excel</summary>
+            <p class="muted" style="font-size:13px;margin:8px 0">คัดลอก 3 คอลัมน์เรียงกัน: รหัส · ชื่อ-นามสกุล · หน่วยงาน แล้ววางที่นี่</p>
+            <textarea class="input" id="ap-paste" rows="4" aria-label="วางรายชื่อจาก Excel"></textarea>
+            <button type="button" class="btn btn-ghost btn-sm" id="ap-paste-go" style="margin-top:8px">ใส่ลงตาราง</button></details>
+        </div>
+
+        <div id="ap-ext" hidden>
+          <div class="row2">
+            <div class="field"><label for="ap-type">ประเภท</label><select class="input" id="ap-type" name="extType">${['contractor', 'intern', 'volunteer', 'public'].map((t) =>
+              `<option value="${t}">${esc(utInfo(t).label)}</option>`).join('')}</select></div>
+            <div class="field" id="ap-org-f"><label for="ap-org" id="ap-org-l"></label>
+              <input class="input" id="ap-org" name="org" list="ap-orgs" maxlength="150" autocomplete="off" placeholder="เลือกชื่อเดิม หรือพิมพ์ชื่อใหม่"><datalist id="ap-orgs"></datalist></div>
+          </div>
+          <div id="ap-roster"></div>
+          <div class="field"><label for="ap-new">คนใหม่ที่ยังไม่มีในทะเบียน <small class="muted">(บรรทัดละ 1 คน)</small></label>
+            <textarea class="input" id="ap-new" name="newNames" rows="4" placeholder="AUNG AUNG&#10;MYA MYA (1024)"></textarea>
+            <span class="hint">พิมพ์ตามบัตรพนักงานหรือใบรายชื่อของบริษัท ใช้ภาษาอังกฤษหรือภาษาอื่นได้ ไม่ต้องมีอีเมล ถ้าชื่อซ้ำกันให้ใส่เลขบัตรต่อท้าย</span></div>
+        </div>
+
+        <div id="ap-warn"></div>
+        <div class="form-error" id="ap-err" role="alert"></div>
+        <div class="modal-actions"><button type="button" class="btn btn-ghost" data-action="closeModal">ยกเลิก</button>
+          <button class="btn btn-primary" id="ap-save">${ic('check', 'ic-sm')} บันทึกรายชื่อ</button></div>
+      </form></div>`, 'wide');
+
+    const f = document.getElementById('ap-form');
+    const $ = (id) => document.getElementById(id);
+    const picked = new Set();
+
+    /* รอบ + มาร่วมแล้ว */
+    const syncSlot = (reset) => {
+      const s = slotOf(a, f.slot.value);
+      const future = s.date > today;
+      f.attended.disabled = future;
+      if (future) f.attended.checked = false; else if (reset) f.attended.checked = true;
+      $('ap-att').innerHTML = future ? 'ยังไม่ถึงวันจัด — เป็นการลงทะเบียนล่วงหน้าให้ (ชื่อจะไปอยู่ในใบลงทะเบียนที่พิมพ์)'
+        : 'มาร่วมกิจกรรมแล้ว — เช็คอินให้ทุกคนในรายการนี้ รวมถึงคนที่ลงทะเบียนล่วงหน้าไว้';
+    };
+    f.slot.addEventListener('change', () => syncSlot(true));
+    syncSlot(true);
+
+    /* บุคลากร */
+    const rowsEl = $('ap-rows');
+    const rowVals = (el) => ({ el, id: el.querySelector('[data-c=id]').value.trim(), name: el.querySelector('[data-c=name]').value.trim(), dept: el.querySelector('[data-c=dept]').value.trim() });
+    const filled = () => [...rowsEl.children].map(rowVals).filter((r) => r.id || r.name);
+    const mismatch = (r) => { const p = staffById.get(r.id); return !!(p && r.name && nameKey(p.name) !== nameKey(r.name)); };
+    const hint = (el) => {
+      const r = rowVals(el); const h = el.querySelector('.ap-hint'); const p = staffById.get(r.id); const reg = regById.get(r.id);
+      let t = '', warn = false;
+      if (r.id && !/^\d{7}$/.test(r.id)) { t = `รหัสต้องเป็นตัวเลข 7 หลัก (ตอนนี้ ${r.id.length} ตัว)`; warn = true; }
+      else if (mismatch(r)) { t = `รหัสนี้ในระบบคือ "${p.name}" — ตรวจว่าเขียนรหัสถูกหรือไม่${p.hasAccount ? ' (ถ้าบันทึก จะใช้ชื่อในระบบ)' : ''}`; warn = true; }
+      else if (reg) t = reg.checkedIn ? 'ลงชื่อกิจกรรมนี้แล้ว จะไม่บันทึกซ้ำ' : 'ลงทะเบียนล่วงหน้าไว้แล้ว';
+      else if (/^\d{7}$/.test(r.id) && !p) t = 'ยังไม่เคยมีในระบบ — กรอกชื่อและหน่วยงาน';
+      h.textContent = t; h.classList.toggle('warn', warn);
+    };
+    const count = () => {
+      const ns = filled().length, ne = picked.size + newNames().length;
+      $('ap-n-staff').textContent = ns || ''; $('ap-n-ext').textContent = ne || '';
+      $('ap-save').innerHTML = `${ic('check', 'ic-sm')} บันทึกรายชื่อ${ns + ne ? ` ${ns + ne} คน` : ''}`;
+    };
+    const addRow = (v) => {
+      const el = document.createElement('div');
+      el.className = 'ap-row';
+      el.innerHTML = `<input class="input" data-c="id" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="รหัส 7 หลัก" aria-label="รหัสพนักงาน 7 หลัก">
+        <input class="input" data-c="name" maxlength="120" autocomplete="off" placeholder="ชื่อ-นามสกุล" aria-label="ชื่อ-นามสกุล">
+        <input class="input" data-c="dept" list="ap-depts" autocomplete="off" placeholder="หน่วยงาน" aria-label="หน่วยงาน">
+        <button type="button" class="icon-btn sm" title="ลบแถว" aria-label="ลบแถว">${ic('x', 'ic-sm')}</button><small class="ap-hint"></small>`;
+      rowsEl.appendChild(el);
+      const [id, name, dep] = el.querySelectorAll('input');
+      const fill = () => {
+        const p = staffById.get(id.value);
+        if (!p) return;
+        if (!name.value.trim()) name.value = p.name;
+        if (!dep.value.trim() && !f.defDept.value.trim() && deptByKey.has(deptKey(p.deptName))) dep.value = p.deptName;
+      };
+      id.addEventListener('input', () => { id.value = id.value.replace(/\D/g, ''); if (id.value.length === 7) fill(); });
+      el.addEventListener('input', () => { hint(el); count(); clearWarn(); });
+      el.querySelector('button').addEventListener('click', () => { el.remove(); if (!rowsEl.children.length) addRow(); count(); clearWarn(); });
+      if (v) { id.value = v.id; name.value = v.name; dep.value = v.dept; fill(); hint(el); }
+      return el;
+    };
+    // Enter = ไปช่องถัดไป (ไม่ส่งฟอร์ม) — แถวสุดท้ายเพิ่มแถวใหม่ให้
+    f.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+      e.preventDefault();
+      if (!rowsEl.contains(e.target)) return;
+      let all = [...rowsEl.querySelectorAll('input')];
+      const i = all.indexOf(e.target);
+      if (i === all.length - 1) { addRow(); all = [...rowsEl.querySelectorAll('input')]; }
+      all[i + 1].focus();
+    });
+    $('ap-more').addEventListener('click', () => { const first = addRow(); for (let i = 0; i < 4; i++) addRow(); first.querySelector('input').focus(); });
+    $('ap-paste-go').addEventListener('click', () => {
+      const lines = $('ap-paste').value.split(/\r?\n/).map((l) => l.split('\t').map((c) => c.trim())).filter((c) => c.some(Boolean) && /\d/.test(c[0]));
+      if (!lines.length) { toast('ไม่พบรายชื่อ — คอลัมน์แรกต้องเป็นรหัสพนักงาน', 'err'); return; }
+      [...rowsEl.children].forEach((el) => { const r = rowVals(el); if (!r.id && !r.name) el.remove(); });
+      lines.forEach((c) => addRow({ id: c[0].replace(/\D/g, ''), name: c[1] || '', dept: c[2] || '' }));
+      $('ap-paste').value = ''; count(); clearWarn();
+      toast(`ใส่ลงตารางแล้ว ${lines.length} คน — ตรวจแล้วกดบันทึก`, 'ok');
+    });
+
+    /* บุคคลภายนอก */
+    const newNames = () => f.newNames.value.split(/\r?\n/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const drawRoster = () => {
+      const type = f.extType.value, org = type === 'public' ? '' : f.org.value.trim();
+      const needOrg = type === 'contractor' || type === 'intern';
+      const list = needOrg && !org ? [] : dir.external.filter((p) => p.userType === type && deptKey(p.org) === deptKey(org))
+        .sort((p, q) => p.name.localeCompare(q.name, 'th'));
+      const isIn = (p) => { const x = regById.get(p.employeeId); return !!(x && x.checkedIn); };
+      const free = list.filter((p) => !isIn(p));
+      $('ap-roster').innerHTML = list.length ? `<div class="field"><div class="ap-roster-h"><b>มีในทะเบียนแล้ว ${list.length} คน — ติ๊กคนที่มา</b>
+          ${free.length ? '<button type="button" class="btn btn-ghost btn-sm" id="ap-all">เลือกทั้งหมด</button>' : ''}</div>
+          <div class="aud-picks ap-roster">${list.map((p) => `<label class="aud-pick"><input type="checkbox" value="${esc(p.employeeId)}" ${isIn(p) ? 'disabled' : ''} ${picked.has(p.employeeId) ? 'checked' : ''}> ${esc(p.name)}${isIn(p) ? ' <small class="muted">ลงชื่อแล้ว</small>' : ''}</label>`).join('')}</div></div>`
+        : `<div class="tip" style="margin:0 0 14px">${ic('info')}<div>${needOrg && !org ? 'เลือกชื่อบริษัท/สถาบันก่อน ถ้าเคยมาแล้วจะมีรายชื่อเดิมให้ติ๊ก' : 'ยังไม่มีรายชื่อเดิม พิมพ์ชื่อด้านล่างครั้งแรก ครั้งต่อไปจะมีให้ติ๊กที่นี่'}</div></div>`;
+      const all = $('ap-all');
+      if (all) all.addEventListener('click', () => { free.forEach((p) => picked.add(p.employeeId)); drawRoster(); count(); });
+    };
+    $('ap-roster').addEventListener('change', (e) => { if (e.target.checked) picked.add(e.target.value); else picked.delete(e.target.value); count(); });
+    const syncType = () => {
+      const t = f.extType.value;
+      $('ap-org-f').style.display = t === 'public' ? 'none' : '';
+      $('ap-org-l').textContent = ORG_LABEL[t] || '';
+      $('ap-orgs').innerHTML = [...new Set(dir.external.filter((p) => p.userType === t && p.org).map((p) => p.org))].sort((p, q) => p.localeCompare(q, 'th'))
+        .map((o) => `<option value="${esc(o)}"></option>`).join('');
+      picked.clear(); drawRoster(); count();
+    };
+    f.extType.addEventListener('change', () => { f.org.value = ''; syncType(); });
+    f.org.addEventListener('input', () => { picked.clear(); drawRoster(); count(); });   // บันทึกครั้งละ 1 บริษัท
+    f.newNames.addEventListener('input', count);
+
+    f.querySelectorAll('[data-ap-tab]').forEach((b) => b.addEventListener('click', () => {
+      f.querySelectorAll('[data-ap-tab]').forEach((x) => x.classList.toggle('on', x === b));
+      $('ap-staff').hidden = b.dataset.apTab !== 'staff'; $('ap-ext').hidden = b.dataset.apTab !== 'ext';
+    }));
+
+    function clearWarn() { $('ap-warn').innerHTML = ''; }
+    for (let i = 0; i < 5; i++) addRow();
+    syncType();
+    rowsEl.querySelector('input').focus();
+
+    bindForm('ap-form', 'ap-err', async () => {
+      const staff = filled();
+      const defDept = f.defDept.value.trim();
+      if (defDept && !deptByKey.has(deptKey(defDept))) throw new Error(`ไม่พบหน่วยงาน "${defDept}" — กรุณาเลือกจากรายการ`);
+      const people = staff.map((r) => {
+        const who = r.name || r.id;
+        if (!/^\d{7}$/.test(r.id)) throw new Error(`${who}: รหัสพนักงานต้องเป็นตัวเลข 7 หลัก`);
+        if (!r.name) throw new Error(`${who}: ยังไม่ได้กรอกชื่อ-นามสกุล`);
+        const d = r.dept || defDept;
+        if (!d) throw new Error(`${who}: ยังไม่ได้กรอกหน่วยงาน`);
+        if (!deptByKey.has(deptKey(d))) throw new Error(`${who}: ไม่พบหน่วยงาน "${d}" — กรุณาเลือกจากรายการ`);
+        return { userType: 'staff', employeeId: r.id, name: r.name, deptId: deptByKey.get(deptKey(d)).id };
+      });
+      const type = f.extType.value, org = type === 'public' ? '' : f.org.value.trim();
+      picked.forEach((id) => people.push({ employeeId: id }));
+      const fresh = newNames();
+      if (fresh.length && !org && (type === 'contractor' || type === 'intern')) throw new Error('กรุณากรอก' + ORG_LABEL[type]);
+      fresh.forEach((name) => people.push({ userType: type, org, name }));
+      if (!people.length) throw new Error('ยังไม่ได้กรอกรายชื่อ');
+      const bad = staff.filter(mismatch);
+      if (bad.length && !(f.okMismatch && f.okMismatch.checked)) {
+        if (!f.okMismatch) $('ap-warn').innerHTML = `<div class="tip warn" style="margin-bottom:12px">${ic('alert')}<div><b>ชื่อไม่ตรงกับรหัสในระบบ ${bad.length} คน</b><br>
+          ${bad.map((r) => `${esc(r.id)}: เขียนว่า ${esc(r.name)} / ในระบบ ${esc(staffById.get(r.id).name)}`).join('<br>')}
+          <label class="check-line" style="margin-top:8px"><input type="checkbox" name="okMismatch"><span>ตรวจแล้ว รหัสถูกต้อง</span></label></div></div>`;
+        throw new Error('รหัสอาจเขียนผิด กรุณาแก้ไข หรือติ๊ก "ตรวจแล้ว รหัสถูกต้อง"');
+      }
+      const r = await api('adminAddAttendees', { activityId: a.id, slotId: f.slot.value, attended: f.attended.checked, people });
+      adm.reg = r; adm.data = null; state.acts = null; state.history = null;
+      closeModal();
+      if (state.route === 'admin') drawAdminAct();
+      const n = r.result;
+      toast([n.added && `เพิ่ม ${n.added} คน`, n.checkedIn && `เช็คอินให้คนที่ลงทะเบียนไว้ ${n.checkedIn} คน`, n.skipped.length && `มีชื่ออยู่แล้ว ${n.skipped.length} คน`].filter(Boolean).join(' · '), 'ok');
+    });
   }
 
   async function admToggleCheck(el) {
@@ -4393,6 +4614,8 @@
     document.getElementById('modal-root').innerHTML = '';
     if (modalResolve) { modalResolve(false); modalResolve = null; }
   }
+  /** หน้าต่างที่กรอกข้อมูลจำนวนมาก: แตะนอกกรอบ/Esc ไม่ปิด (กันรายชื่อที่พิมพ์ไว้หาย) */
+  const modalKeeps = () => !!document.querySelector('#modal-root [data-keep]');
   function confirmModal(title, body, okText, danger) {
     return new Promise((resolve) => {
       openModal(`<h3>${title}</h3><p style="margin-top:10px">${body}</p>
@@ -4527,6 +4750,7 @@
     admRemove: (el) => admRemoveReg(el),
     admCsv: () => admCsv(),
     admSignSheet: () => openSignSheet(),
+    admAddPeople: () => openAddPeople(),
     admDept: (el) => openDeptReport(el.dataset.id),
     deptView: (el) => { if (dept) { dept.view = el.dataset.v; drawDeptReport(); } },
     deptDownload: () => downloadDeptReport(),
@@ -4636,7 +4860,7 @@
     resetDemo: () => { window.MockApi.reset(); clearSession(); LS.del('gs_last_emp'); LS.del('gs_depts'); state.depts = null; toast('ล้างข้อมูลสาธิตแล้ว', 'ok'); go('home'); },
     closeModal: () => closeModal(),
     confirmOk: () => { const r = modalResolve; modalResolve = null; closeModal(); if (r) r(true); },
-    backdrop: (el, e) => { if (e.target === el) closeModal(); },
+    backdrop: (el, e) => { if (e.target === el && !modalKeeps()) closeModal(); },
     scrollQr: () => { const q = document.querySelector('.qr-card'); if (q) q.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     reload: () => route()
   };
@@ -4652,7 +4876,7 @@
     fn(el, e);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Escape' && !modalKeeps()) closeModal();
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && document.querySelector('.lb')) { e.preventDefault(); lbStep(e.key === 'ArrowLeft' ? -1 : 1); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.act-card')) { e.preventDefault(); e.target.click(); }
   });
